@@ -278,6 +278,9 @@ export function createInitialCampaignProjection(seed: CampaignProjectionSeed): C
     const lifecycle = baseline.lifecycle;
     invariant(lifecycle !== undefined && typeof lifecycle === "object",
       "combat lifecycle must be explicit: " + baseline.entityId);
+    if (baseline.zeroHpPolicy === "dies-at-zero" && baseline.currentHitPoints === 0 && lifecycle.state !== "dead") {
+      invariant(false, "dies-at-zero combatant at 0 HP must be dead: " + baseline.entityId);
+    }
     if (lifecycle.state === "active") {
       invariant(baseline.currentHitPoints > 0, "active combatant must have positive HP: " + baseline.entityId);
     } else if (lifecycle.state === "unconscious") {
