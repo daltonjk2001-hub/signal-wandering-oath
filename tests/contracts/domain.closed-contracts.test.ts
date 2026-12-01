@@ -49,11 +49,12 @@ const events: Record<string, Record<string, unknown>> = {
   DICE_ROLLED: { rollId: "roll-1", purpose: "attack", formula: "1d20", seedReference: "seed-1", faces: [12], modifiers: [], total: 12 },
   CHECK_RESOLVED: { actorEntityId: "entity-a", ability: "dexterity", dc: 12, total: 15, margin: 3, outcome: "success", rollId: "roll-1" },
   CONTEST_RESOLVED: { initiatorId: "entity-a", defenderId: "entity-b", totals: { initiator: 15, defender: 12 }, winnerId: "entity-a", rollIds: ["roll-1", "roll-2"] },
-  ATTACK_RESOLVED: { attackerId: "entity-a", targetId: "entity-b", abilityId: "ability-1", hit: true, critical: false, attackTotal: 17, targetAC: 15, rollId: "roll-1" },
+  ATTACK_RESOLVED: { attackerId: "entity-a", targetId: "entity-b", abilityId: "ability-1", attackType: "melee", hit: true, critical: false, attackTotal: 17, targetAC: 15, rollId: "roll-1" },
   DAMAGE_APPLIED: { sourceId: "entity-a", targetId: "entity-b", packets: [{ damageType: "slashing", amountAfterMitigation: 4 }], totalAfterMitigation: 4, hpLost: 4, tempHpLost: 0, critical: false },
   HEALING_APPLIED: { sourceId: "entity-a", targetId: "entity-b", requestedAmount: 5, hpGained: 5 },
   ENTITY_DEFEATED: { entityId: "entity-b", causeEventId: "event-cause", defeatedState: { state: "unconscious" } },
   ENTITY_STABILIZED: { entityId: "entity-b", sourceId: "entity-a", method: "medicine", resolutionEventId: "event-check" },
+  ENTITY_FIRST_AID_APPLIED: { entityId: "entity-b", sourceId: "entity-a", resolutionEventId: "event-check" },
   DEATH_SAVE_RESOLVED: { entityId: "entity-b", rollEventId: "event-roll", d20: 12 },
   RESOURCE_SPENT: { entityId: "entity-a", resourceId: "resource-1", amount: 1, remaining: 2 },
   RESOURCE_RESTORED: { entityId: "entity-a", resourceId: "resource-1", amount: 1, remaining: 3, reason: "rest" },
@@ -93,7 +94,7 @@ test("fixture coverage exactly matches the closed command and event unions", () 
   assert.deepEqual(Object.keys(commands).sort(), [...GAME_COMMAND_TYPES].sort());
   assert.deepEqual(Object.keys(events).sort(), [...GAME_EVENT_TYPES].sort());
   assert.equal(GAME_COMMAND_TYPES.length, 23);
-  assert.equal(GAME_EVENT_TYPES.length, 41);
+  assert.equal(GAME_EVENT_TYPES.length, 42);
 });
 
 test("every command variant accepts its valid payload and rejects missing/unknown fields", () => {
