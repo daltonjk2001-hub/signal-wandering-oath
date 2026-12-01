@@ -74,8 +74,8 @@ import { parseGameCommand, parseGameEvent, SUPPORTED_GAME_COMMAND_TYPES, SUPPORT
 test("closed command/event catalogues expose every initial discriminant",()=>{
   assert.equal(SUPPORTED_GAME_COMMAND_TYPES.length,23);
   assert.equal(new Set(SUPPORTED_GAME_COMMAND_TYPES).size,23);
-  assert.equal(SUPPORTED_GAME_EVENT_TYPES.length,41);
-  assert.equal(new Set(SUPPORTED_GAME_EVENT_TYPES).size,41);
+  assert.equal(SUPPORTED_GAME_EVENT_TYPES.length,42);
+  assert.equal(new Set(SUPPORTED_GAME_EVENT_TYPES).size,42);
 });
 test("typed command parser rejects unknown discriminants and malformed variant payloads",()=>{
   const valid={...command,type:"MOVE",payload:{actorEntityId:entityId,destinationZoneId:"zone-a",pathZoneIds:["zone-a"]}};
@@ -91,4 +91,15 @@ test("typed event parser rejects unknown discriminants and malformed variant pay
   rejects(()=>parseGameEvent({...valid,type:"STATE_PATCHED"}),"UNKNOWN_EVENT");
   rejects(()=>parseGameEvent({...valid,payload:{entityId,sourceId:"healer",method:"medicine",resolutionEventId:"check-1",extra:true}}),"UNKNOWN_PROPERTY");
   rejects(()=>parseGameEvent({...valid,type:"AUTHORITY_EPOCH_CHANGED",payload:{previousEpoch:4,newEpoch:4,checkpointSequence:1,newAuthorityId:"host"}}),"INVARIANT_VIOLATION");
+});
+
+test("nonlethal knockout and first-aid event payloads are strictly validated", () => {
+  const attack = { ...event, type: "ATTACK_RESOLVED", payload: { attackerId: "source", targetId: "target", abilityId: "ability", attackType: "melee", hit: true, critical: false, attackTotal: 15, targetAC: 12, rollId: "roll" } };
+  assert.doesNotThrow(() => parseGameEvent(attack));
+  assert.throws(() => parseGameEvent({ ...attack, payload: { ...attack.payload, attackType: "reach" } }));
+  const firstAid = { ...event, type: "ENTITY_FIRST_AID_APPLIED", payload: { entityId: "target", sourceId: "source", resolutionEventId: "check" } };
+  assert.doesNotThrow(() => parseGameEvent(firstAid));
+  const rest = { ...event, type: "REST_COMPLETED", payload: { entityId: "target", restType: "short", elapsedMinutes: 60, recoveredResourceIds: [], startEventId: "knockout" } };
+  assert.doesNotThrow(() => parseGameEvent(rest));
+  assert.throws(() => parseGameEvent({ ...rest, payload: { ...rest.payload, elapsedMinutes: 59 } }));
 });
