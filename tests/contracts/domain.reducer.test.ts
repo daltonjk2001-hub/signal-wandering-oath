@@ -10,7 +10,7 @@ const campaignId = asCampaignId("campaign-single-reducer");
 const branchId = asBranchId("branch-single-reducer");
 const at = "2026-11-30T12:00:00.000Z";
 
-function initial(): CampaignProjection {
+function initial(atZero = false): CampaignProjection {
   return createInitialCampaignProjection({
     campaign: {
       id: campaignId, name: "Reducer Test",
@@ -22,7 +22,7 @@ function initial(): CampaignProjection {
       { identity: { id: "entity-a" as never, campaignId, name: "Source", kind: "character", tags: [], visibility: "party", createdAt: at, updatedAt: at }, profile: { id: "profile-a" as never, entityId: "entity-a" as never, characterRole: "player-character", playerId: "player-a" as never, data: {}, schemaVersion: 1 } },
       { identity: { id: "entity-b" as never, campaignId, name: "Target", kind: "creature", tags: [], visibility: "party", createdAt: at, updatedAt: at }, profile: { id: "profile-b" as never, entityId: "entity-b" as never, data: {}, schemaVersion: 1 } },
     ],
-    combatantHealth: [{ entityId: "entity-b" as never, maximumHitPoints: 10, currentHitPoints: 6, temporaryHitPoints: 2, zeroHpPolicy: "death-saves", lifecycle: { state: "active" } }],
+    combatantHealth: [{ entityId: "entity-b" as never, maximumHitPoints: 10, currentHitPoints: atZero ? 0 : 6, temporaryHitPoints: atZero ? 0 : 2, zeroHpPolicy: "death-saves", lifecycle: atZero ? { state: "unconscious", deathSaveSuccesses: 0, deathSaveFailures: 0 } : { state: "active" } }],
     branches: [{ id: branchId, campaignId, name: "main", headSequence: 100, createdAt: at, schemaVersion: 1 }],
     checkpoint: { branchId, sequence: 0, authorityEpoch: 1, configRevision: 1, rulesetVersion: "2024.1" },
   });
@@ -41,6 +41,10 @@ function event(type: GameEvent["type"], sequence = 1): GameEvent {
     payload = { previousRevision: 1, configRevision: 2, changes: {}, effectiveAt: at };
   } else if (type === "DAMAGE_APPLIED") {
     payload = { sourceId: "entity-a", targetId: "entity-b", packets: [{ damageType: "slashing", amountAfterMitigation: 4 }], totalAfterMitigation: 4, hpLost: 2, tempHpLost: 2, critical: false };
+  } else if (type === "ENTITY_STABILIZED") {
+    payload = { entityId: "entity-b", sourceId: "entity-a", method: "medicine", resolutionEventId: "event-CHECK_RESOLVED" };
+  } else if (type === "DEATH_SAVE_RESOLVED") {
+    payload = { entityId: "entity-b", rollEventId: "event-DICE_ROLLED", d20: 12 };
   } else if (type === "HEALING_APPLIED") {
     payload = { sourceId: "entity-a", targetId: "entity-b", requestedAmount: 5, hpGained: 4 };
   } else if (type === "CONTENT_MIGRATION_APPLIED") {
@@ -55,15 +59,26 @@ function event(type: GameEvent["type"], sequence = 1): GameEvent {
 }
 
 test("single-event reducer has an explicit handler for every closed event variant", () => {
-  assert.equal(GAME_EVENT_TYPES.length, 40);
+  assert.equal(GAME_EVENT_TYPES.length, 41);
   for (const [index, type] of GAME_EVENT_TYPES.entries()) {
-    const current = initial();
-    const committed = event(type);
+    let current = initial();
+    let committed = event(type);
+    if (type === "DEATH_SAVE_RESOLVED") {
+      current = initial(true);
+      const roll = { ...event("DICE_ROLLED"), payload: { rollId: "roll-death", purpose: "death-save", formula: "1d20", seedReference: "seed", faces: [12], modifiers: [], total: 12 } } as GameEvent;
+      current = reduceEvent(current, roll);
+      committed = { ...committed, sequence: 2, payload: { entityId: "entity-b", rollEventId: roll.id, d20: 12 } } as GameEvent;
+    } else if (type === "ENTITY_STABILIZED") {
+      current = initial(true);
+      const check = { ...event("CHECK_RESOLVED"), payload: { actorEntityId: "entity-a", targetEntityId: "entity-b", ability: "wisdom", dc: 10, total: 12, margin: 2, outcome: "success", rollId: "roll-medicine" } } as GameEvent;
+      current = reduceEvent(current, check);
+      committed = { ...committed, sequence: 2, payload: { entityId: "entity-b", sourceId: "entity-a", method: "medicine", resolutionEventId: check.id } } as GameEvent;
+    }
     const next = reduceEvent(current, committed);
-    assert.equal(next.headSequence, 1, type);
+    assert.equal(next.headSequence, committed.sequence, type);
     assert.equal(next.appliedEventIds[committed.id], true, type);
     assert.notEqual(next, current, type);
-    assert.equal(current.headSequence, 0, type);
+    assert.equal(current.headSequence, type === "DEATH_SAVE_RESOLVED" || type === "ENTITY_STABILIZED" ? 1 : 0, type);
     const slices = Object.entries(next.runtime).filter(([name]) => name !== "combatantHealth").map(([, slice]) => slice as Readonly<Record<string, unknown>>);
     assert.equal(slices.reduce((sum, slice) => sum + Object.keys(slice).length, 0), 1, type);
     assert.equal(index >= 0, true);
