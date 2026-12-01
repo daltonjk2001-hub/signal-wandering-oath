@@ -1,8 +1,8 @@
 # Phase 1 — Zero-HP and Defeat Lifecycle Contract
 
 **Document ID:** RPG-RULES-002  
-**Version:** 0.4.0  
-**Status:** Owner-approved design — core zero-HP/death-save/stabilization slice implemented; CI verification pending; nonlethal knockout deferred  
+**Version:** 0.5.0  
+**Status:** Owner-approved design — core zero-HP/death-save/stabilization slice implemented and CI-verified; nonlethal knockout deferred  
 **Depends on:** `SEMANTIC_GAMEPLAY_PROJECTION.md`, `COMMAND_EVENT_CATALOGUE.md`, `DETERMINISTIC_REDUCERS.md`  
 **Rules references:** `DnD_Master_Reference_Complete.pdf`, Part III, Section 15, PDF page 54; official D&D 2024 Basic Rules, “Playing the Game” (online rules reference)  
 **Scope:** Define the next semantic combat slice: zero-HP outcomes, unconsciousness, death saving throws, stabilization, and death. This document defines the approved contract and records the implemented core slice; explicitly listed deferrals remain unimplemented.
@@ -160,7 +160,7 @@ These are not silently approximated by the initial implementation.
 - [x] Core selected mechanics cross-checked against the official D&D 2024 Basic Rules. Commercial sourcebook-specific exceptions and errata remain to be checked when those mechanics are added.
 - [x] Event schemas, runtime validation, reducers, and transition tests are implemented for zero-HP outcomes, death saves, damage at 0 HP, healing recovery, and stabilization.
 - [ ] Nonlethal melee knockout and its Short Rest/early-ending lifecycle are implemented.
-- [ ] Exact final commit passes strict TypeScript checking and all contract tests.
+- [x] Implementation commit `a0634c26f79188f551050e5324d91cc4f06ebcd0` passes strict TypeScript checking and all contract tests (CI run #46694800344).
 
 ## 9. Source and authority note
 
@@ -186,3 +186,8 @@ The implemented lifecycle slice is intentionally narrower than the full design:
 - Healing that restores at least 1 HP returns a non-dead combatant to Active and clears the death-save counters by replacing the lifecycle state.
 
 The reducer does not roll dice, calculate attack outcomes, or resolve the Medicine check. It only verifies the committed facts and applies their state transitions. The implementation does not yet include the full Unconscious condition effects, nonlethal melee knockout/Short Rest lifecycle, 1d4-hour Stable recovery, maximum-HP reduction to 0, resurrection, or turn scheduling. Those remain explicit deferrals.
+
+
+## 12. Verification checkpoint
+
+The exact implementation and contract-test commit `a0634c26f79188f551050e5324d91cc4f06ebcd0` passed GitHub Actions run [#46694800344](https://github.com/daltonjk2001-hub/signal-wandering-oath/actions/runs/46694800344). Both strict TypeScript checking and the complete contract test suite passed. The following status update is documentation-only.
