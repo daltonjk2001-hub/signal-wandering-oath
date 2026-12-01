@@ -116,3 +116,63 @@ test("batch reducer is fail-fast and never exposes a partially reduced projectio
   assert.deepEqual(Object.keys(current.appliedEventIds), []);
   assert.deepEqual(Object.keys(current.runtime.resolutionFacts), []);
 });
+
+
+test("reducer stores a deep-frozen copy of event facts, not caller-owned payload objects", () => {
+  const current = initial();
+  const faces = [4, 6];
+  const source = {
+    ...event("DICE_ROLLED"),
+    payload: {
+      rollId: "roll-1", purpose: "test", formula: "2d6", seedReference: "seed-1",
+      faces, modifiers: [{ value: 1 }], total: 11,
+    },
+  } as unknown as GameEvent;
+  const next = reduceEvent(current, source);
+  const stored = next.runtime.resolutionFacts[source.id];
+  assert.ok(Object.isFrozen(stored));
+  assert.ok(Object.isFrozen(stored.payload));
+  assert.ok(Object.isFrozen(stored.payload.faces));
+  faces[0] = 99;
+  (source.payload as unknown as { total: number }).total = -1;
+  assert.deepEqual(stored.payload.faces, [4, 6]);
+  assert.equal(stored.payload.total, 11);
+});
+
+test("reducer rejects adversarial envelope mismatches before producing a projection", () => {
+  const current = initial();
+  const valid = event("DICE_ROLLED");
+  assert.throws(() => reduceEvent(current, { ...valid, campaignId: asCampaignId("other-campaign") } as GameEvent), /another campaign/);
+  assert.throws(() => reduceEvent(current, { ...valid, branchId: asBranchId("other-branch") } as GameEvent), /another branch/);
+  assert.throws(() => reduceEvent(current, { ...valid, sequence: 2 } as GameEvent), /sequence is not contiguous/);
+  assert.throws(() => reduceEvent(current, { ...valid, authorityEpoch: 2 } as GameEvent), /authority epoch/);
+  assert.throws(() => reduceEvent(current, { ...valid, configRevision: 2 } as GameEvent), /configuration revision/);
+  assert.throws(() => reduceEvent(current, { ...valid, rulesetVersion: "other-rules" } as GameEvent), /ruleset version/);
+  assert.equal(current.headSequence, 0);
+  assert.deepEqual(Object.keys(current.appliedEventIds), []);
+});
+
+test("replay in one pass equals checkpoint-prefix plus tail replay", () => {
+  const genesis = initial();
+  const history = [
+    event("DICE_ROLLED", 1),
+    event("CHECK_RESOLVED", 2),
+    event("SCENE_OPENED", 3),
+    event("CAMPAIGN_CONFIG_CHANGED", 4),
+  ];
+  const fullReplay = reduceEvents(genesis, history);
+  const checkpoint = reduceEvents(genesis, history.slice(0, 2));
+  const resumedReplay = reduceEvents(checkpoint, history.slice(2));
+  assert.deepEqual(resumedReplay, fullReplay);
+});
+
+test("failed reduction leaves existing nested projection records and fact indexes unchanged", () => {
+  const genesis = initial();
+  const first = reduceEvent(genesis, event("DICE_ROLLED"));
+  const priorFact = first.runtime.resolutionFacts["event-DICE_ROLLED"];
+  assert.ok(priorFact);
+  assert.throws(() => reduceEvent(first, event("CHECK_RESOLVED", 3)), /sequence is not contiguous/);
+  assert.equal(first.headSequence, 1);
+  assert.equal(first.runtime.resolutionFacts["event-DICE_ROLLED"], priorFact);
+  assert.deepEqual(Object.keys(first.appliedEventIds), ["event-DICE_ROLLED"]);
+});
