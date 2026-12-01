@@ -513,6 +513,7 @@ test("stabilization requires a successful committed Wisdom check for the target"
   } as GameEvent;
   const next = reduceEvent(withCheck, stabilized);
   assert.equal(next.runtime.combatantHealth["entity-b"]?.lifecycle.state, "stable");
+  assert.equal(next.runtime.combatantPosture["entity-b"], "prone");
 });
 
 test("damage at 0 HP equal to maximum HP causes immediate death even when temporary HP absorbs it", () => {
@@ -624,6 +625,7 @@ test("healing ends a nonlethal knockout early and first aid requires a successfu
   const recovered = reduceEvent(withCheck, firstAid);
   assert.equal(recovered.runtime.combatantHealth["entity-b"]?.currentHitPoints, 1);
   assert.equal(recovered.runtime.combatantHealth["entity-b"]?.lifecycle.state, "active");
+  assert.equal(recovered.runtime.combatantPosture["entity-b"], "prone");
 
   const failedCheck = { ...event("CHECK_RESOLVED", 3), payload: { actorEntityId: "entity-a", targetEntityId: "entity-b", ability: "wisdom", dc: 10, total: 9, margin: -1, outcome: "failure", rollId: "medicine-fail" } } as GameEvent;
   const withFailedCheck = reduceEvent(knockedOut.state, failedCheck);
