@@ -1,8 +1,8 @@
 # Phase 1 — Semantic Gameplay Projection
 
 **Document ID:** RPG-RULES-001  
-**Version:** 0.5.0  
-**Status:** Owner-approved design — semantic HP and core zero-HP lifecycle implemented and CI-verified; nonlethal knockout deferred  
+**Version:** 0.6.0  
+**Status:** Owner-approved design — semantic HP and core zero-HP lifecycle implemented and CI-verified; nonlethal knockout implemented  
 **Baseline commit reviewed:** `104963cad4bbbd1c865b099f39373934d02ae7b5`  
 **Depends on:** `DOMAIN_MODEL.md`, `COMMAND_EVENT_CATALOGUE.md`, `DETERMINISTIC_REDUCERS.md`  
 **Scope:** Define the first semantic runtime projection and the event facts needed to implement combat health transitions. This document does not implement command processing, attack resolution, dice generation, damage calculation, persistence, or AI.
@@ -200,3 +200,8 @@ Nonlethal melee knockout/Short Rest, full Unconscious condition effects, Stable 
 ## 11. Verified lifecycle checkpoint
 
 The semantic HP and core zero-HP lifecycle implementation passed strict TypeScript checking and all contract tests on commit `a0634c26f79188f551050e5324d91cc4f06ebcd0` (GitHub Actions run #46694800344).
+
+
+## 12. Nonlethal knockout projection
+
+The health lifecycle now distinguishes `knocked-out` at 1 HP from 0-HP `unconscious` and `stable`. A committed successful melee attack can authorize `DAMAGE_APPLIED.zeroHpOutcome = "knocked-out"`; the reducer verifies the attack reference and records the knockout event as the Short Rest start. Successful first aid, healing that restores any HP, or the matching completed Short Rest returns the lifecycle to Active without granting HP from the recovery event itself. See `ZERO_HP_LIFECYCLE.md` for the event contract and explicit deferrals.
