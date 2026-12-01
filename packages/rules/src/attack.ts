@@ -87,7 +87,7 @@ export function previewAttack(input:AttackPreviewInput):AttackPreviewResult {
   safeInt(input.attackModifier,"attackModifier"); safeInt(input.targetAC,"targetAC",0);
   const mode=modeOf(input);
   let hit=0,critical=0,naturalOneMiss=0;
-  const outcomes:number[][]=mode==="normal"?Array.from({length:20},(_,i)=>[i+1]):Array.from({length:20},(_,i)=>Array.from({length:20},(_,j)=>[i+1,j+1]).flat());
+  const outcomes:number[][]=mode==="normal"?Array.from({length:20},(_,i)=>[i+1]):Array.from({length:20},(_,i)=>Array.from({length:20},(_,j)=>[i+1,j+1])).flat();
   for(const faces of outcomes) {
     const natural=mode==="advantage"?Math.max(...faces):mode==="disadvantage"?Math.min(...faces):faces[0]!;
     const isCritical=natural===20;
