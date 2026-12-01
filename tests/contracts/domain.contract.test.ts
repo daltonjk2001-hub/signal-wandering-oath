@@ -6,8 +6,10 @@ import {
   asCampaignId,
   asCharacterProfileId,
   asCommandId,
+  asCreatureProfileId,
   asEntityId,
   asEventId,
+  asIdempotencyKey,
   asPlayerId,
   asRulesProfileId,
   asWorldId,
@@ -72,7 +74,7 @@ const command: CommandEnvelope<{ readonly actorEntityId: string }> = {
   issuer: { playerId, authority: "player" },
   expectedBranchSequence: 0,
   authorityEpoch: 1,
-  idempotencyKey: "idem-01" as CommandEnvelope["idempotencyKey"],
+  idempotencyKey: asIdempotencyKey("idem-01"),
   createdAt: "2026-11-30T12:00:00.000Z",
   schemaVersion: 1,
 };
@@ -110,8 +112,9 @@ void invalidCampaignId;
 // @ts-expect-error A creature profile cannot accompany a character identity.
 const invalidEntity: GameEntity = {
   identity: playerCharacter.identity,
+  // @ts-expect-error A character identity requires a character profile.
   profile: {
-    id: "creature-profile-01",
+    id: asCreatureProfileId("creature-profile-01"),
     entityId,
     data: {},
     schemaVersion: 1,
