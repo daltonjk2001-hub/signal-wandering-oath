@@ -22,7 +22,7 @@ function initial(): CampaignProjection {
       { identity: { id: "entity-a" as never, campaignId, name: "Source", kind: "character", tags: [], visibility: "party", createdAt: at, updatedAt: at }, profile: { id: "profile-a" as never, entityId: "entity-a" as never, characterRole: "player-character", playerId: "player-a" as never, data: {}, schemaVersion: 1 } },
       { identity: { id: "entity-b" as never, campaignId, name: "Target", kind: "creature", tags: [], visibility: "party", createdAt: at, updatedAt: at }, profile: { id: "profile-b" as never, entityId: "entity-b" as never, data: {}, schemaVersion: 1 } },
     ],
-    combatantHealth: [{ entityId: "entity-b" as never, maximumHitPoints: 10, currentHitPoints: 6, temporaryHitPoints: 2 }],
+    combatantHealth: [{ entityId: "entity-b" as never, maximumHitPoints: 10, currentHitPoints: 6, temporaryHitPoints: 2, zeroHpPolicy: "death-saves", lifecycle: { state: "active" } }],
     branches: [{ id: branchId, campaignId, name: "main", headSequence: 100, createdAt: at, schemaVersion: 1 }],
     checkpoint: { branchId, sequence: 0, authorityEpoch: 1, configRevision: 1, rulesetVersion: "2024.1" },
   });
@@ -40,7 +40,7 @@ function event(type: GameEvent["type"], sequence = 1): GameEvent {
     configRevision = 2;
     payload = { previousRevision: 1, configRevision: 2, changes: {}, effectiveAt: at };
   } else if (type === "DAMAGE_APPLIED") {
-    payload = { sourceId: "entity-a", targetId: "entity-b", packets: [{ damageType: "slashing", amountAfterMitigation: 4 }], totalAfterMitigation: 4, hpLost: 2, tempHpLost: 2 };
+    payload = { sourceId: "entity-a", targetId: "entity-b", packets: [{ damageType: "slashing", amountAfterMitigation: 4 }], totalAfterMitigation: 4, hpLost: 2, tempHpLost: 2, critical: false };
   } else if (type === "HEALING_APPLIED") {
     payload = { sourceId: "entity-a", targetId: "entity-b", requestedAmount: 5, hpGained: 4 };
   } else if (type === "CONTENT_MIGRATION_APPLIED") {
