@@ -107,7 +107,7 @@ function seedWithCombatant(): CampaignProjectionSeed {
     ...base,
     campaign: { ...base.campaign, entityIds: ["combatant-1" as never] },
     entities: [entity],
-    combatantHealth: [{ entityId: "combatant-1" as never, maximumHitPoints: 12, currentHitPoints: 9, temporaryHitPoints: 2 }],
+    combatantHealth: [{ entityId: "combatant-1" as never, maximumHitPoints: 12, currentHitPoints: 9, temporaryHitPoints: 2, zeroHpPolicy: "death-saves", lifecycle: { state: "active" } }],
   };
 }
 
