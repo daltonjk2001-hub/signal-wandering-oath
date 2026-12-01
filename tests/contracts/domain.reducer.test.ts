@@ -2,7 +2,7 @@ import * as assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   asBranchId, asCampaignId, asEventId, asRulesProfileId,
-  createInitialCampaignProjection, GAME_EVENT_TYPES, reduceEvent,
+  createInitialCampaignProjection, GAME_EVENT_TYPES, reduceEvent, reduceEvents,
   type CampaignProjection, type GameEvent,
 } from "../../packages/domain/src";
 
