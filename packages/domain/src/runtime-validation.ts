@@ -145,8 +145,8 @@ export function validateCampaignRelationships(input: {
   if(campaign.activeAdventureId===undefined ? active.length!==0 : active.length!==1 || active[0]?.id!==campaign.activeAdventureId) fail("$.campaign.activeAdventureId","Must identify the only active adventure, or be absent when none is active","INVARIANT_VIOLATION");
 }
 
-import type { GameCommand, GameCommandType, CommandPayloads } from "./command";
-import type { GameEvent, GameEventType, EventPayloads } from "./event";
+import { GAME_COMMAND_TYPES, type GameCommand, type GameCommandType } from "./command";
+import { GAME_EVENT_TYPES, type GameEvent, type GameEventType } from "./event";
 
 type FieldKind = "id" | "string" | "number" | "boolean" | "json" | "ids" | "jsonArray";
 type PayloadSchema = Readonly<Record<string, FieldKind>>;
@@ -254,3 +254,4 @@ export function parseGameEvent(value: unknown): GameEvent {
   });
   return value as GameEvent;
 }
+\nexport const SUPPORTED_GAME_COMMAND_TYPES = GAME_COMMAND_TYPES;\nexport const SUPPORTED_GAME_EVENT_TYPES = GAME_EVENT_TYPES;\n
