@@ -37,9 +37,19 @@ export type AuthorityEvent = EventOf<"AUTHORITY_EPOCH_CHANGED">;
  * Runtime event-fact indexes deliberately retain typed committed facts.
  * They do not interpret opaque nested payloads or invent derived mechanics.
  */
+export interface CombatantHealthState {
+  readonly entityId: EntityId;
+  readonly maximumHitPoints: number;
+  readonly currentHitPoints: number;
+  readonly temporaryHitPoints: number;
+}
+
+export interface CombatantHealthBaseline extends CombatantHealthState {}
+
 export interface CampaignRuntimeProjection {
   readonly resolutionFacts: EventIndex<ResolutionEvent["type"]>;
   readonly combatFacts: EventIndex<CombatEvent["type"]>;
+  readonly combatantHealth: Readonly<Record<string, CombatantHealthState>>;
   readonly resourceFacts: EventIndex<ResourceEvent["type"]>;
   readonly encounterFacts: EventIndex<EncounterEvent["type"]>;
   readonly inventoryFacts: EventIndex<InventoryEvent["type"]>;
@@ -71,6 +81,8 @@ export interface CampaignProjectionSeed {
   readonly entities: readonly GameEntity[];
   readonly branches: readonly Branch[];
   readonly checkpoint: ProjectionCheckpoint;
+  /** Optional checkpoint health baselines for entities in the active rules/runtime scope. */
+  readonly combatantHealth?: readonly CombatantHealthBaseline[];
 }
 
 export interface CampaignProjection {
@@ -129,10 +141,11 @@ function deepFreezeCopy<T>(value: T): T {
   return Object.freeze(copy) as T;
 }
 
-function emptyRuntime(): CampaignRuntimeProjection {
+function emptyRuntime(combatantHealth: Readonly<Record<string, CombatantHealthState>>): CampaignRuntimeProjection {
   return Object.freeze({
     resolutionFacts: Object.freeze(Object.create(null)),
     combatFacts: Object.freeze(Object.create(null)),
+    combatantHealth,
     resourceFacts: Object.freeze(Object.create(null)),
     encounterFacts: Object.freeze(Object.create(null)),
     inventoryFacts: Object.freeze(Object.create(null)),
@@ -240,6 +253,19 @@ export function createInitialCampaignProjection(seed: CampaignProjectionSeed): C
   invariant(branch !== undefined, "checkpoint branch is not in the campaign branch index");
   invariant(checkpoint.sequence <= branch.headSequence, "checkpoint sequence cannot exceed branch head");
 
+  const healthIndex: Record<string, CombatantHealthState> = Object.create(null) as Record<string, CombatantHealthState>;
+  for (const baseline of seed.combatantHealth ?? []) {
+    invariant(entityIndex[baseline.entityId] !== undefined, "combat health baseline references unknown entity: " + baseline.entityId);
+    invariant(!Object.prototype.hasOwnProperty.call(healthIndex, baseline.entityId), "duplicate combat health baseline: " + baseline.entityId);
+    invariant(Number.isSafeInteger(baseline.maximumHitPoints) && baseline.maximumHitPoints > 0,
+      "maximum hit points must be a positive safe integer: " + baseline.entityId);
+    invariant(Number.isSafeInteger(baseline.currentHitPoints) && baseline.currentHitPoints >= 0 && baseline.currentHitPoints <= baseline.maximumHitPoints,
+      "current hit points must be a non-negative safe integer no greater than maximum: " + baseline.entityId);
+    invariant(Number.isSafeInteger(baseline.temporaryHitPoints) && baseline.temporaryHitPoints >= 0,
+      "temporary hit points must be a non-negative safe integer: " + baseline.entityId);
+    healthIndex[baseline.entityId] = Object.freeze({ ...baseline });
+  }
+
   const frozenEntities: Record<string, GameEntity> = Object.create(null) as Record<string, GameEntity>;
   for (const entity of entities) frozenEntities[entity.identity.id] = deepFreezeCopy(entity);
 
@@ -260,7 +286,7 @@ export function createInitialCampaignProjection(seed: CampaignProjectionSeed): C
     encounters: deepFreezeCopy(encounterIndex),
     entities: deepFreezeCopy(frozenEntities),
     branches: deepFreezeCopy(branchIndex),
-    runtime: emptyRuntime(),
+    runtime: emptyRuntime(deepFreezeCopy(healthIndex)),
   };
   return Object.freeze(projection);
 }
