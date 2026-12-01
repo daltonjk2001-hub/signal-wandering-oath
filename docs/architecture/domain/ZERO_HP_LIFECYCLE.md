@@ -1,11 +1,11 @@
 # Phase 1 — Zero-HP and Defeat Lifecycle Contract
 
 **Document ID:** RPG-RULES-002  
-**Version:** 0.3.0  
+**Version:** 0.4.0  
 **Status:** Owner-approved design — core zero-HP/death-save/stabilization slice implemented; CI verification pending; nonlethal knockout deferred  
 **Depends on:** `SEMANTIC_GAMEPLAY_PROJECTION.md`, `COMMAND_EVENT_CATALOGUE.md`, `DETERMINISTIC_REDUCERS.md`  
 **Rules references:** `DnD_Master_Reference_Complete.pdf`, Part III, Section 15, PDF page 54; official D&D 2024 Basic Rules, “Playing the Game” (online rules reference)  
-**Scope:** Define the next semantic combat slice: zero-HP outcomes, unconsciousness, death saving throws, stabilization, and death. This is a design proposal, not an implementation.
+**Scope:** Define the next semantic combat slice: zero-HP outcomes, unconsciousness, death saving throws, stabilization, and death. This document defines the approved contract and records the implemented core slice; explicitly listed deferrals remain unimplemented.
 
 ## 1. Purpose
 
@@ -54,7 +54,6 @@ type CombatantLifecycle =
       readonly deathSaveFailures: number;
     }
   | { readonly state: "stable" }
-  | { readonly state: "knocked-out"; readonly shortRestStartedAtEventId: EventId }
   | { readonly state: "dead"; readonly causeEventId: EventId };
 
 interface CombatantHealthState {
@@ -73,7 +72,6 @@ This is a proposal. The exact policy selection mechanism and whether NPCs use ch
 
 - `active` requires current HP greater than 0.
 - `unconscious` and `stable` require current HP equal to 0.
-- `knocked-out` requires current HP equal to 1 and is only created by an explicitly recorded qualifying melee attack; it is not the same as `stable`.
 - `dead` is terminal for this slice and requires a committed cause reference.
 - Death-save successes and failures are each in the range 0–2 while the creature remains in the unresolved death-save state.
 - A third success transitions to `stable`; a third failure transitions to `dead`. The stored counters should be capped or represented by the terminal state rather than retained as an invalid value of 3.
@@ -85,21 +83,19 @@ This is a proposal. The exact policy selection mechanism and whether NPCs use ch
 
 ## 5. Proposed event contract changes
 
-The current `ENTITY_DEFEATED` payload contains opaque `defeatedState`; it is not sufficient for deterministic lifecycle reduction. The current `ENTITY_STABILIZED` payload is also too small to prove the required prior state and causal check.
+The legacy `ENTITY_DEFEATED` payload contains opaque `defeatedState`; it is not used for the new semantic lifecycle. `ENTITY_STABILIZED` now includes a reference to the successful check event.
 
-Proposed explicit event families (final names remain subject to owner approval):
+Approved event contract:
 
 ### 5.1 Zero-HP outcome
 
-A dedicated event records the transition after the authoritative damage resolution:
+The `DAMAGE_APPLIED` event carries the zero-HP result in the same atomic transition:
 
-- entity ID
-- cause damage event ID
-- selected zero-HP policy
-- resulting outcome: `unconscious`, `death-saves`, or `dead`
-- for instant death, a stable reason code (for example monster-at-zero or massive-damage)
+- `zeroHpOutcome`: `unconscious` or `dead`
+- `zeroHpReason`: `dies-at-zero` or `massive-damage`
+- the damage event itself is the cause reference; the combatant's configured `zeroHpPolicy` determines the expected result
 
-The event must not be emitted if current HP remains above zero. The event sequence must preserve the causal relationship to the damage event.
+Both fields must be present together only when the damage event first reduces positive HP to 0. Keeping the outcome in `DAMAGE_APPLIED` avoids an externally observable intermediate projection with 0 HP but no lifecycle state.
 
 ### 5.2 Death Saving Throw resolution
 
@@ -107,25 +103,24 @@ A dedicated event records:
 
 - entity ID
 - d20 face (1–20)
-- resulting success/failure increment (including the natural-1 double-failure rule)
-- resulting lifecycle outcome (`unconscious`, `stable`, `dead`, or `active` for natural 20)
-- the roll event ID / causal reference
+- the committed d20 face (1–20)
+- the referenced `DICE_ROLLED` event ID, included in `causedByEventIds`
 
-The reducer validates the prior state and the recorded transition. It does not roll or reinterpret the die. Natural 20 recovery restores exactly 1 HP as specified by the rules reference; the HP mutation and lifecycle reset must be committed atomically.
+The reducer does not roll. It verifies the referenced single-d20 event and face, then applies the deterministic success/failure counters and natural-1/natural-20 consequences. Natural 20 restores exactly 1 HP and resets the lifecycle to Active.
 
 ### 5.3 Stabilization
 
-The stabilization event must identify the target and source, the successful resolution event that authorizes stabilization, and the transition to `stable`. The rules engine—not the reducer—validates the Help action and DC 10 Wisdom (Medicine) check. A stable target remains at 0 HP.
+`ENTITY_STABILIZED` identifies the target and source and references a committed successful DC 10 Wisdom check against that target. The rules engine—not the reducer—resolves the Help action and Medicine check. A stable target remains at 0 HP.
 
 ### 5.4 Damage while at 0 HP
 
-Damage to a stable or unconscious creature at 0 HP needs a distinct validated lifecycle consequence in addition to HP/temp-HP accounting:
+When `DAMAGE_APPLIED` targets an entity already at 0 HP, the reducer applies the lifecycle consequence in the same event transition:
 
 - stable status ends when the creature takes damage;
 - character-style death-save policy records one failure, or two for damage from a Critical Hit;
 - damage at 0 HP equal to or greater than maximum HP causes immediate death.
 
-The event contract must make the critical-hit fact and the amount of damage taken at 0 HP explicit. Do not infer a Critical Hit from damage packet type or narration.
+`DAMAGE_APPLIED.critical` carries the committed Critical Hit fact. It is never inferred from damage type or narration.
 
 ### 5.5 Nonlethal melee outcome
 
@@ -135,11 +130,10 @@ The rules engine must explicitly record that the qualifying attack was a melee a
 
 For a command that reduces a combatant to 0 HP, the engine may need to commit a sequence such as:
 
-1. `DAMAGE_APPLIED` (resolved packet totals and actual HP/temp-HP loss)
-2. explicit zero-HP lifecycle outcome event
-3. any additional deterministic effects required by the selected rules
+1. `DAMAGE_APPLIED` (resolved packet totals, actual HP/temp-HP loss, critical-hit fact, and any required zero-HP outcome/reason)
+2. any additional deterministic effects required by the selected rules
 
-All events caused by one command remain one atomic commit. A replaying reducer must reject a lifecycle event whose cause event is absent, belongs to another target, or is not the immediately relevant committed cause under the defined ordering contract.
+All events caused by one command remain one atomic commit. The damage event itself owns its zero-HP outcome, so the projection never exposes a separate uncommitted lifecycle step. Death-save and stabilization events must reference their causal roll/check event.
 
 Damage taken at 0 HP must not be confused with the damage instance that first reduced a creature from positive HP to 0 HP. The event sequence and causal references must distinguish them.
 
