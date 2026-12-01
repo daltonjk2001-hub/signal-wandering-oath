@@ -97,7 +97,7 @@ export function tickConditions(conditions:readonly ConditionInstance[],tick:Cond
   else if(tick.kind==="scene"&&d.kind==="scene"&&d.sceneId===tick.sceneId)return freezeCondition({...c,lifecycle:"expired"});
   else if(tick.kind==="rest"&&d.kind==="rest"&&(d.restType==="any"||d.restType===tick.restType))return freezeCondition({...c,lifecycle:"expired"});
   else if(tick.kind==="concentration"&&d.kind==="concentration"&&d.concentrationId===tick.concentrationId)return freezeCondition({...c,lifecycle:"expired"});
-  if(next&&next.remaining<=0)return freezeCondition({...c,lifecycle:"expired",duration:next});
+  if(next&&(next.kind==="turns"||next.kind==="rounds")&&next.remaining<=0)return freezeCondition({...c,lifecycle:"expired",duration:next});
   return next?freezeCondition({...c,duration:next}):c;
  }));
 }
