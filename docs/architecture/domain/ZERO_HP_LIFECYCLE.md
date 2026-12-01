@@ -1,8 +1,8 @@
 # Phase 1 — Zero-HP and Defeat Lifecycle Contract
 
 **Document ID:** RPG-RULES-002  
-**Version:** 0.6.0  
-**Status:** Owner-approved design — core zero-HP/death-save/stabilization slice implemented and CI-verified; nonlethal knockout implemented and CI verification pending  
+**Version:** 0.7.0  
+**Status:** Owner-approved design — core zero-HP/death-save/stabilization slice implemented and CI-verified; nonlethal knockout implemented and CI-verified  
 **Depends on:** `SEMANTIC_GAMEPLAY_PROJECTION.md`, `COMMAND_EVENT_CATALOGUE.md`, `DETERMINISTIC_REDUCERS.md`  
 **Rules references:** `DnD_Master_Reference_Complete.pdf`, Part III, Section 15, PDF page 54; official D&D 2024 Basic Rules, “Playing the Game” (online rules reference)  
 **Scope:** Define the next semantic combat slice: zero-HP outcomes, unconsciousness, death saving throws, stabilization, and death. This document defines the approved contract and records the implemented core slice; explicitly listed deferrals remain unimplemented.
@@ -209,3 +209,8 @@ Implemented event contract:
 - `REST_COMPLETED` ends the state only when it records at least 60 minutes of Short Rest, references the knockout event as `startEventId`, and includes that event in its causal references. It restores no HP merely by ending the condition.
 
 The reducer does not decide whether the attacker chooses the nonlethal option; that choice must be explicit in the committed event. The reducer validates the attack and applies the resulting state transition. Short Rest interruption scheduling and the full Unconscious condition effects remain outside this slice.
+
+
+## 14. Nonlethal knockout verification checkpoint
+
+Commit `bfa66081e78a648f36e13e385b4a19fc4e7dcbbd` passed strict TypeScript checking and the complete contract suite in GitHub Actions run [#46696243833](https://github.com/daltonjk2001-hub/signal-wandering-oath/actions/runs/46696243833). This includes the nonlethal damage, attack-reference, first-aid, healing recovery, Short Rest completion, and checkpoint validation tests. The following status update is documentation-only.
