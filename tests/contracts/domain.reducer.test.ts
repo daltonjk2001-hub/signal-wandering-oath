@@ -67,7 +67,7 @@ test("single-event reducer has an explicit handler for every closed event varian
       current = initial(true);
       const roll = { ...event("DICE_ROLLED"), payload: { rollId: "roll-death", purpose: "death-save", formula: "1d20", seedReference: "seed", faces: [12], modifiers: [], total: 12 } } as GameEvent;
       current = reduceEvent(current, roll);
-      committed = { ...committed, sequence: 2, payload: { entityId: "entity-b", rollEventId: roll.id, d20: 12 } } as GameEvent;
+      committed = { ...committed, sequence: 2, payload: { entityId: "entity-b", rollEventId: roll.id, d20: 12 }, causedByEventIds: [roll.id] } as GameEvent;
     } else if (type === "ENTITY_STABILIZED") {
       current = initial(true);
       const check = { ...event("CHECK_RESOLVED"), payload: { actorEntityId: "entity-a", targetEntityId: "entity-b", ability: "wisdom", dc: 10, total: 12, margin: 2, outcome: "success", rollId: "roll-medicine" } } as GameEvent;
@@ -344,7 +344,7 @@ function rollThenDeathSave(d20: number, sequence = 2): { readonly state: Campaig
     state: withRoll,
     save: {
       ...event("DEATH_SAVE_RESOLVED", sequence),
-      payload: { entityId: "entity-b", rollEventId: roll.id, d20 },
+      payload: { entityId: "entity-b", rollEventId: roll.id, d20 }, causedByEventIds: [roll.id],
     } as GameEvent,
   };
 }
@@ -413,7 +413,7 @@ test("death saves implement natural 1, natural 20, three successes, and three fa
     const state = i === 1 ? prepared.state : successes;
     const save = i === 1 ? prepared.save : {
       ...event("DEATH_SAVE_RESOLVED", state.headSequence + 1), id: asEventId("death-success-" + i),
-      payload: { entityId: "entity-b", rollEventId: "roll-success-" + i, d20: 12 },
+      payload: { entityId: "entity-b", rollEventId: "roll-success-" + i, d20: 12 }, causedByEventIds: ["roll-success-" + i as never],
     } as GameEvent;
     if (i > 1) {
       const roll = { ...event("DICE_ROLLED", state.headSequence + 1), id: asEventId("roll-success-" + i), payload: { rollId: "roll-success-" + i, purpose: "death-save", formula: "1d20", seedReference: "seed", faces: [12], modifiers: [], total: 12 } } as GameEvent;
@@ -430,7 +430,7 @@ test("death saves implement natural 1, natural 20, three successes, and three fa
   for (let i = 1; i <= 3; i++) {
     const roll = { ...event("DICE_ROLLED", dead.headSequence + 1), id: asEventId("roll-failure-" + i), payload: { rollId: "roll-failure-" + i, purpose: "death-save", formula: "1d20", seedReference: "seed", faces: [2], modifiers: [], total: 2 } } as GameEvent;
     const withRoll = reduceEvent(dead, roll);
-    const save = { ...event("DEATH_SAVE_RESOLVED", withRoll.headSequence + 1), id: asEventId("death-failure-" + i), payload: { entityId: "entity-b", rollEventId: roll.id, d20: 2 } } as GameEvent;
+    const save = { ...event("DEATH_SAVE_RESOLVED", withRoll.headSequence + 1), id: asEventId("death-failure-" + i), payload: { entityId: "entity-b", rollEventId: roll.id, d20: 2 }, causedByEventIds: [roll.id] } as GameEvent;
     dead = reduceEvent(withRoll, save);
   }
   assert.equal(dead.runtime.combatantHealth["entity-b"]?.lifecycle.state, "dead");
@@ -499,6 +499,7 @@ test("stabilization requires a successful committed Wisdom check for the target"
   const stabilized = {
     ...event("ENTITY_STABILIZED", 2),
     payload: { entityId: "entity-b", sourceId: "entity-a", method: "medicine", resolutionEventId: check.id },
+    causedByEventIds: [check.id],
   } as GameEvent;
   const next = reduceEvent(withCheck, stabilized);
   assert.equal(next.runtime.combatantHealth["entity-b"]?.lifecycle.state, "stable");
