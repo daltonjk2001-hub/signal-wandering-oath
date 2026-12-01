@@ -15,7 +15,7 @@ export type ResolutionEvent = EventOf<
   "DICE_ROLLED" | "CHECK_RESOLVED" | "CONTEST_RESOLVED" | "ATTACK_RESOLVED"
 >;
 export type CombatEvent = EventOf<
-  "DAMAGE_APPLIED" | "HEALING_APPLIED" | "ENTITY_DEFEATED" | "ENTITY_STABILIZED" | "DEATH_SAVE_RESOLVED"
+  "DAMAGE_APPLIED" | "HEALING_APPLIED" | "ENTITY_DEFEATED" | "ENTITY_STABILIZED" | "ENTITY_FIRST_AID_APPLIED" | "DEATH_SAVE_RESOLVED"
 >;
 export type ResourceEvent = EventOf<"RESOURCE_SPENT" | "RESOURCE_RESTORED" | "REST_COMPLETED">;
 export type EncounterEvent = EventOf<
@@ -42,6 +42,7 @@ export type CombatantLifecycle =
   | { readonly state: "active" }
   | { readonly state: "unconscious"; readonly deathSaveSuccesses: number; readonly deathSaveFailures: number }
   | { readonly state: "stable" }
+  | { readonly state: "knocked-out"; readonly shortRestStartedAtEventId: EventId }
   | { readonly state: "dead"; readonly causeEventId: EventId };
 
 export interface CombatantHealthState {
@@ -290,6 +291,9 @@ export function createInitialCampaignProjection(seed: CampaignProjectionSeed): C
         "death-save failures must be between 0 and 2: " + baseline.entityId);
     } else if (lifecycle.state === "stable") {
       invariant(baseline.currentHitPoints === 0, "stable combatant must have 0 HP: " + baseline.entityId);
+    } else if (lifecycle.state === "knocked-out") {
+      invariant(baseline.currentHitPoints === 1, "knocked-out combatant must have 1 HP: " + baseline.entityId);
+      invariant(lifecycle.shortRestStartedAtEventId.length > 0, "knocked-out combatant requires a Short Rest start event: " + baseline.entityId);
     } else if (lifecycle.state === "dead") {
       invariant(lifecycle.causeEventId.length > 0, "dead combatant requires a cause event: " + baseline.entityId);
     } else {
