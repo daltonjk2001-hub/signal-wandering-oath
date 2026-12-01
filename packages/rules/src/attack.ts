@@ -1,4 +1,5 @@
-import { rollD20, abilityModifier, type RngState, type RollStateSources, type SituationalModifier } from "./d20";
+import { rollD20, abilityModifier, type RollStateSources, type SituationalModifier } from "./d20";
+import type { RngState } from "./rng";
 
 export interface AttackRollInput extends RollStateSources {
   readonly state: RngState;
