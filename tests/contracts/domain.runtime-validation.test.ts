@@ -74,8 +74,8 @@ import { parseGameCommand, parseGameEvent, SUPPORTED_GAME_COMMAND_TYPES, SUPPORT
 test("closed command/event catalogues expose every initial discriminant",()=>{
   assert.equal(SUPPORTED_GAME_COMMAND_TYPES.length,23);
   assert.equal(new Set(SUPPORTED_GAME_COMMAND_TYPES).size,23);
-  assert.equal(SUPPORTED_GAME_EVENT_TYPES.length,42);
-  assert.equal(new Set(SUPPORTED_GAME_EVENT_TYPES).size,42);
+  assert.equal(SUPPORTED_GAME_EVENT_TYPES.length,44);
+  assert.equal(new Set(SUPPORTED_GAME_EVENT_TYPES).size,44);
 });
 test("typed command parser rejects unknown discriminants and malformed variant payloads",()=>{
   const valid={...command,type:"MOVE",payload:{actorEntityId:entityId,destinationZoneId:"zone-a",pathZoneIds:["zone-a"]}};
