@@ -159,12 +159,12 @@ Errors are deterministic and contain safe structured context (event ID/type, exp
 - [x] A validated initial projection factory, checkpoint metadata, and named typed runtime fact indexes exist; derived mechanics remain unimplemented.
 - [x] Every one of the 40 event variants has an explicit single-event reducer branch; current implementation records typed authoritative facts and advances validated envelope metadata. Domain-specific derived transitions remain gated on payload semantics.
 - [ ] Every branch has a valid transition test and relevant invalid-transition test.
-- [ ] Tests prove the input state and nested records are not mutated.
-- [ ] Tests prove deterministic equality for repeated reductions.
-- [ ] Tests cover wrong campaign/branch, duplicate IDs, sequence gaps, stale epochs, config/ruleset mismatch, unknown references, and invalid lifecycle transitions.
+- [x] Tests prove the input projection, existing fact indexes, and caller-owned nested event payloads are not mutated; stored event facts are copied and deeply frozen.
+- [x] Tests prove deterministic equality for repeated single-event reductions.
+- [x] Tests cover wrong campaign/branch, duplicate IDs, sequence gaps, stale epochs, and config/ruleset mismatches at the reducer boundary.\n- [ ] Unknown-reference and domain lifecycle-transition tests remain blocked until those domain transitions are implemented.
 - [x] Batch reduction is fail-fast and exposes no partial result; it applies events in supplied order and returns the original projection for an empty batch.
-- [ ] Replay from genesis equals replay from checkpoint plus tail.
-- [ ] TypeScript exhaustive checking fails when a new event variant lacks a reducer branch.
+- [x] Chunked replay (prefix checkpoint plus tail) equals one-pass replay from the same genesis projection.\n- [ ] Independent persisted-checkpoint replay equivalence remains deferred until checkpoint snapshots include runtime fact indexes and applied-event identity state.
+- [x] TypeScript exhaustive checking is enforced by the `assertNeverEvent` default branch and verified by strict typecheck.
 - [ ] GitHub Actions strict typecheck and all reducer tests pass.
 
 ## 8. Deferred work and explicit boundaries
@@ -223,3 +223,14 @@ Nested payload semantics currently represented as opaque JSON (action intent, da
 - A successful batch returns only the final projection. If any event fails validation or reduction, the function throws and no intermediate projection is returned; the original input projection remains unchanged because all reducer operations are immutable.
 - `tests/contracts/domain.reducer.test.ts` covers ordered multi-event application, empty-batch identity, and failure after a valid first event without exposing or mutating a partial result.
 - This is atomic at the pure function/API boundary. It does not claim a persistence transaction or durable storage commit; those belong to the offline persistence layer.
+
+
+### Step 5 test implementation record
+
+**Status:** Partial / CI pending — owner approval pending.
+
+- Expanded `tests/contracts/domain.reducer.test.ts` with reducer-boundary adversarial cases for campaign/branch mismatch, sequence gaps, stale authority epochs, configuration mismatch, and ruleset mismatch.
+- Added tests for deep immutability of stored event facts, caller-owned nested payload isolation, preservation of prior facts after a failed reduction, deterministic output, and one-pass versus prefix-plus-tail replay equivalence.
+- Hardened `reduceEvent` to deep-copy and freeze each event before storing it in a runtime fact index. This closes an aliasing hole where a caller could otherwise mutate a stored fact after reduction.
+- The current reducers still only record typed facts and advance envelope metadata. They do not implement domain lifecycle transitions or validate referenced entity/encounter/scene/resource/inventory records. Therefore per-event semantic valid/invalid transition tests and unknown-reference tests cannot honestly be completed yet; they are explicitly deferred until the corresponding projection state transitions and sufficiently specific payload schemas exist.
+- The replay test verifies deterministic chunked replay from a projection produced by the same reducer. It is not a persisted snapshot/import test; checkpoint serialization and restoration of runtime facts/applied-event IDs remain outside this step.
