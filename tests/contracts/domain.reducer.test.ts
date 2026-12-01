@@ -95,7 +95,7 @@ test("single-event reducer has an explicit handler for every closed event varian
     assert.equal(next.appliedEventIds[committed.id], true, type);
     assert.notEqual(next, current, type);
     assert.equal(current.headSequence, type === "DEATH_SAVE_RESOLVED" || type === "ENTITY_STABILIZED" ? 1 : type === "ENTITY_FIRST_AID_APPLIED" ? 3 : 0, type);
-    const slices = Object.entries(next.runtime).filter(([name]) => name !== "combatantHealth" && name !== "combatantPosture").map(([, slice]) => slice as Readonly<Record<string, unknown>>);
+    const slices = Object.entries(next.runtime).filter(([name]) => name !== "combatantHealth" && name !== "combatantPosture" && name !== "inventory" && name !== "droppedItems").map(([, slice]) => slice as Readonly<Record<string, unknown>>);
     assert.equal(slices.reduce((sum, slice) => sum + Object.keys(slice).length, 0), type === "DEATH_SAVE_RESOLVED" || type === "ENTITY_STABILIZED" ? 2 : type === "ENTITY_FIRST_AID_APPLIED" ? 4 : 1, type);
     assert.equal(index >= 0, true);
   }
