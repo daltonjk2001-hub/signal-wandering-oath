@@ -1,8 +1,8 @@
 # Phase 1 — Zero-HP and Defeat Lifecycle Contract
 
 **Document ID:** RPG-RULES-002  
-**Version:** 0.5.0  
-**Status:** Owner-approved design — core zero-HP/death-save/stabilization slice implemented and CI-verified; nonlethal knockout deferred  
+**Version:** 0.6.0  
+**Status:** Owner-approved design — core zero-HP/death-save/stabilization slice implemented and CI-verified; nonlethal knockout implemented and CI verification pending  
 **Depends on:** `SEMANTIC_GAMEPLAY_PROJECTION.md`, `COMMAND_EVENT_CATALOGUE.md`, `DETERMINISTIC_REDUCERS.md`  
 **Rules references:** `DnD_Master_Reference_Complete.pdf`, Part III, Section 15, PDF page 54; official D&D 2024 Basic Rules, “Playing the Game” (online rules reference)  
 **Scope:** Define the next semantic combat slice: zero-HP outcomes, unconsciousness, death saving throws, stabilization, and death. This document defines the approved contract and records the implemented core slice; explicitly listed deferrals remain unimplemented.
@@ -159,7 +159,7 @@ These are not silently approximated by the initial implementation.
 - [x] Owner approves the lifecycle state and event vocabulary.
 - [x] Core selected mechanics cross-checked against the official D&D 2024 Basic Rules. Commercial sourcebook-specific exceptions and errata remain to be checked when those mechanics are added.
 - [x] Event schemas, runtime validation, reducers, and transition tests are implemented for zero-HP outcomes, death saves, damage at 0 HP, healing recovery, and stabilization.
-- [ ] Nonlethal melee knockout and its Short Rest/early-ending lifecycle are implemented.
+- [x] Nonlethal melee knockout and its Short Rest/early-ending lifecycle are implemented.
 - [x] Implementation commit `a0634c26f79188f551050e5324d91cc4f06ebcd0` passes strict TypeScript checking and all contract tests (CI run #46694800344).
 
 ## 9. Source and authority note
@@ -185,9 +185,27 @@ The implemented lifecycle slice is intentionally narrower than the full design:
 - `ENTITY_STABILIZED` references a committed successful DC 10 Wisdom check against the target and transitions an unconscious 0-HP combatant to Stable.
 - Healing that restores at least 1 HP returns a non-dead combatant to Active and clears the death-save counters by replacing the lifecycle state.
 
-The reducer does not roll dice, calculate attack outcomes, or resolve the Medicine check. It only verifies the committed facts and applies their state transitions. The implementation does not yet include the full Unconscious condition effects, nonlethal melee knockout/Short Rest lifecycle, 1d4-hour Stable recovery, maximum-HP reduction to 0, resurrection, or turn scheduling. Those remain explicit deferrals.
+The reducer does not roll dice, calculate attack outcomes, or resolve the Medicine check. It only verifies the committed facts and applies their state transitions. The implementation does not yet include the full Unconscious condition effects, 1d4-hour Stable recovery, maximum-HP reduction to 0, resurrection, or turn scheduling. Those remain explicit deferrals.
 
 
 ## 12. Verification checkpoint
 
 The exact implementation and contract-test commit `a0634c26f79188f551050e5324d91cc4f06ebcd0` passed GitHub Actions run [#46694800344](https://github.com/daltonjk2001-hub/signal-wandering-oath/actions/runs/46694800344). Both strict TypeScript checking and the complete contract test suite passed. The following status update is documentation-only.
+
+
+## 13. Nonlethal melee knockout implementation
+
+The official 2024 Basic Rules distinguish this outcome from reaching 0 HP: when a melee attack would reduce a creature to 0 HP, the attacker may choose the nonlethal option. The creature remains at 1 HP, gains Unconscious, and starts a Short Rest. That Unconscious condition ends at the end of the Short Rest, or early if the creature regains any HP or receives first aid as an action with a successful DC 10 Wisdom (Medicine) check.
+
+The semantic projection represents this as a distinct `knocked-out` lifecycle state at 1 HP, separate from `unconscious` at 0 HP and `stable` at 0 HP.
+
+Implemented event contract:
+
+- `ATTACK_RESOLVED.attackType` is explicitly `melee` or `ranged`; nonlethal knockout requires a committed hit from a melee attack.
+- `DAMAGE_APPLIED` may carry `zeroHpOutcome: "knocked-out"`, `zeroHpReason: "nonlethal-melee"`, and `attackEventId`. The reducer verifies that the committed attack hit the same target, was melee, and came from the damage source.
+- The damage reducer verifies that damage after temporary HP would otherwise reduce the target to 0 HP, consumes temporary HP first, leaves exactly 1 current HP, and records the damage event as the Short Rest start.
+- Healing that restores any HP ends the knocked-out state.
+- `ENTITY_FIRST_AID_APPLIED` ends the state only when it references a committed successful DC 10 Wisdom check against that target by the source entity.
+- `REST_COMPLETED` ends the state only when it records at least 60 minutes of Short Rest, references the knockout event as `startEventId`, and includes that event in its causal references. It restores no HP merely by ending the condition.
+
+The reducer does not decide whether the attacker chooses the nonlethal option; that choice must be explicit in the committed event. The reducer validates the attack and applies the resulting state transition. Short Rest interruption scheduling and the full Unconscious condition effects remain outside this slice.
