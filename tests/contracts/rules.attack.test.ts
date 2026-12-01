@@ -38,6 +38,7 @@ test("hit preview is exact, mode-aware, and consumes no RNG",()=>{
 test("attack input rejects invalid AC, scores, duplicate modifiers, and malformed source IDs",()=>{
  assert.throws(()=>resolveAttackRoll({state:initial(),abilityScore:10,targetAC:-1}),/targetAC/);
  assert.throws(()=>resolveAttackRoll({state:initial(),abilityScore:31,targetAC:10}),/abilityScore/);
+ assert.throws(()=>resolveAttackRoll({state:initial(),abilityScore:10,targetAC:10,situationalModifiers:[{sourceId:"huge",amount:Number.MAX_SAFE_INTEGER}]}),/attackTotal/);
  assert.throws(()=>resolveAttackRoll({state:initial(),abilityScore:10,targetAC:10,situationalModifiers:[{sourceId:"x",amount:1},{sourceId:"x",amount:2}]}),/unique/);
  assert.throws(()=>previewAttack({attackModifier:0,targetAC:10,advantageSourceIds:[""]}),/unique non-empty/);
 });
