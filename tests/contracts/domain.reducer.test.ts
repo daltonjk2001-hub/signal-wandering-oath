@@ -88,3 +88,31 @@ test("authority, configuration, and ruleset transition metadata advances only on
   const migration = reduceEvent(current, event("CONTENT_MIGRATION_APPLIED"));
   assert.equal(migration.rulesetVersion, "2025.1");
 });
+
+
+test("batch reducer applies events in supplied sequence order", () => {
+  const current = initial();
+  const first = event("DICE_ROLLED", 1);
+  const second = event("CHECK_RESOLVED", 2);
+  const next = reduceEvents(current, [first, second]);
+  assert.equal(next.headSequence, 2);
+  assert.equal(next.appliedEventIds[first.id], true);
+  assert.equal(next.appliedEventIds[second.id], true);
+  assert.equal(Object.keys(next.runtime.resolutionFacts).length, 2);
+  assert.equal(current.headSequence, 0);
+});
+
+test("batch reducer returns the original projection for an empty batch", () => {
+  const current = initial();
+  assert.equal(reduceEvents(current, []), current);
+});
+
+test("batch reducer is fail-fast and never exposes a partially reduced projection", () => {
+  const current = initial();
+  const first = event("DICE_ROLLED", 1);
+  const invalidSecond = event("CHECK_RESOLVED", 3);
+  assert.throws(() => reduceEvents(current, [first, invalidSecond]), /sequence is not contiguous/);
+  assert.equal(current.headSequence, 0);
+  assert.deepEqual(Object.keys(current.appliedEventIds), []);
+  assert.deepEqual(Object.keys(current.runtime.resolutionFacts), []);
+});
