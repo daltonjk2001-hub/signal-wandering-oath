@@ -134,3 +134,21 @@ export function reduceEvent(state: CampaignProjection, event: GameEvent): Campai
   };
   return Object.freeze(next);
 }
+
+/**
+ * Apply a committed event tail in supplied order. Reduction is local until the
+ * entire tail succeeds, so callers receive either the final projection or an
+ * exception—never an intermediate projection. Empty tails preserve identity.
+ */
+export function reduceEvents(
+  initial: CampaignProjection,
+  events: readonly GameEvent[],
+): CampaignProjection {
+  if (events.length === 0) return initial;
+
+  let working = initial;
+  for (const event of events) {
+    working = reduceEvent(working, event);
+  }
+  return working;
+}
