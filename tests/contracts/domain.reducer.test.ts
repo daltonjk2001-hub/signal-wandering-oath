@@ -605,7 +605,7 @@ test("nonlethal knockout rejects ranged, missed, unrelated, and nonlethal metada
     else assert.equal(reduceEvent(withAttack, knockout).runtime.combatantHealth["entity-b"]?.currentHitPoints, 1);
   }
   const noAttackRef = { ...event("DAMAGE_APPLIED"), payload: { ...event("DAMAGE_APPLIED").payload, zeroHpOutcome: "knocked-out", zeroHpReason: "nonlethal-melee" } } as GameEvent;
-  assert.throws(() => reduceEvent(base, noAttackRef), /Damage payload amounts/);
+  assert.throws(() => reduceEvent(base, noAttackRef), /Recorded HP losses/);
 });
 
 test("healing ends a nonlethal knockout early and first aid requires a successful DC 10 Wisdom check", () => {
