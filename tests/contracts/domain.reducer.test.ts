@@ -357,7 +357,7 @@ test("damage that first reaches 0 HP requires and applies an explicit policy out
   assert.throws(() => reduceEvent(current, {
     ...damageToZero("unconscious"),
     payload: { ...damageToZero("unconscious").payload, zeroHpOutcome: undefined },
-  } as GameEvent), /Zero-HP outcome/);
+  } as unknown as GameEvent), /Zero-HP outcome/);
 });
 
 test("massive damage and dies-at-zero policies produce terminal death", () => {
