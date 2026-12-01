@@ -82,7 +82,7 @@ function reduceCombatHealthEvent(
       });
     }
 
-    let lifecycle = prior.lifecycle;
+    let lifecycle: CombatantHealthState["lifecycle"] = prior.lifecycle;
     const nextHp = prior.currentHitPoints - hpLost;
     if (prior.currentHitPoints === 0 && totalAfterMitigation > 0) {
       if (zeroHpOutcome !== undefined || zeroHpReason !== undefined) {
