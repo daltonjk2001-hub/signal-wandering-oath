@@ -1,7 +1,7 @@
 # Phase 0 — Command and Event Catalogue
 
 **Document ID:** RPG-COMMAND-EVENT-001  
-**Version:** 0.4.0  
+**Version:** 0.5.0  
 **Status:** Initial closed contracts implemented — Phase 1 semantic HP and core zero-HP lifecycle contracts implemented and CI-verified  
 **Scope:** Canonical command intents, event facts, command outcomes, ordering, and transaction rules. This document does not implement rules resolution or runtime schemas.
 
@@ -124,9 +124,10 @@ Event payloads describe facts after resolution. Events MUST be sufficient to det
 | Event | Payload (conceptual) | Meaning |
 |---|---|---|
 | `DAMAGE_APPLIED` | `sourceId, targetId, packets[], totalAfterMitigation, hpLost, tempHpLost, critical, zeroHpOutcome?, zeroHpReason?, attackEventId?` | Records resolved damage packets and actual HP/temp HP losses. |
-| `HEALING_APPLIED` | `sourceId, targetId, requestedAmount, hpGained, tempHpChanged?` | Records actual healing/resource change, not merely the requested amount. |
+| `HEALING_APPLIED` | `sourceId, targetId, requestedAmount, hpGained` | Records actual healing/resource change, not merely the requested amount. |
 | `ENTITY_DEFEATED` | `entityId, causeEventId, defeatedState` | Records entry into the rules-defined defeated/death state. |
 | `ENTITY_STABILIZED` | `entityId, sourceId, method, resolutionEventId` | Records stabilization when applicable under the rules profile. |
+| `ENTITY_FIRST_AID_APPLIED` | `entityId, sourceId, resolutionEventId` | Records early recovery from nonlethal knockout after a successful DC 10 Wisdom check. |
 | `RESOURCE_SPENT` | `entityId, resourceId, amount, remaining` | Records a committed resource expenditure. |
 | `RESOURCE_RESTORED` | `entityId, resourceId, amount, remaining, reason` | Records a committed resource restoration. |
 
