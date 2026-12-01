@@ -66,6 +66,7 @@ export function resolveAttackRoll(input:AttackRollInput):AttackRollResult {
   const roll=rollD20(input.state,input);
   const naturalFace=roll.keptFace;
   const attackTotal=naturalFace+attackModifier;
+  safeInt(attackTotal,"attackTotal");
   const critical=naturalFace===20;
   const hit=critical||(naturalFace!==1&&attackTotal>=input.targetAC);
   return Object.freeze({
