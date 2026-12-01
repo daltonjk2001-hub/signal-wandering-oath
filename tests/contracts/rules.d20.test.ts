@@ -1,5 +1,5 @@
-import test from "node:test";
-import assert from "node:assert/strict";
+import { test } from "node:test";
+import * as assert from "node:assert/strict";
 import { abilityModifier, createRngState, nextUint32, resolveAbilityCheck, rollD20, rollDie } from "../../packages/rules/src";
 const seed="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 const commitment="abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789";
