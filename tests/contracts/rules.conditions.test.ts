@@ -50,7 +50,7 @@ test("replace and max policies preserve history; additive stacking requires expl
  const newer={...old,id:"new",sourceId:"mage"};
  const replaced=applyCondition([old],newer,replaceDef);assert.equal(replaced[0]!.lifecycle,"removed");assert.equal(replaced[1]!.lifecycle,"active");
  const maxDef:ConditionDefinition={conditionId:"weakness",stackingGroup:"weak",stackPolicy:"max"};
- const weak={...make("w"),conditionId:"weakness",stackingGroup:"weak",stackPolicy:"max" as const,metadata:{magnitude:1}};
+ const weak={...make("w"),conditionId:"weakness",stackingGroup:"weak",stackPolicy:"max" as const,lifecycle:"active" as const,metadata:{magnitude:1}};
  const strong={...weak,id:"s",sourceId:"mage",metadata:{magnitude:2}};
  const maxed=applyCondition([weak],strong,maxDef);assert.equal(maxed.length,1);assert.equal(maxed[0]!.metadata.magnitude,2);
  const addDef:ConditionDefinition={conditionId:"burn",stackingGroup:"burn",stackPolicy:"add"};
