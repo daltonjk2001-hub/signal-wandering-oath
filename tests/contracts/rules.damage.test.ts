@@ -30,5 +30,5 @@ test("damage rejects invalid HP, packet and reduction data",()=>{
  assert.throws(()=>resolveDamage({state:state(),currentHitPoints:21,maximumHitPoints:20,temporaryHitPoints:0,packets:[{damageType:"fire",sourceId:"x",dice:[{count:1,sides:6}]}]}));
  assert.throws(()=>resolveDamage({state:state(),currentHitPoints:10,maximumHitPoints:20,temporaryHitPoints:0,packets:[{damageType:"fire",sourceId:"x",dice:[{count:0,sides:6}]}]}));
  assert.throws(()=>resolveDamage({state:state(),currentHitPoints:10,maximumHitPoints:20,temporaryHitPoints:0,packets:[{damageType:"void",sourceId:"x",dice:[{count:1,sides:6}]}]}));
- assert.throws(()=>resolveDamage({state:state(),damageTypeRegistry:{additionalTypes:["void"]},currentHitPoints:10,maximumHitPoints:20,temporaryHitPoints:0,packets:[{damageType:"void",sourceId:"x",dice:[{count:1,sides:6}]}]}));
+ assert.throws(()=>resolveDamage({state:state(),damageTypeRegistry:{additionalTypes:["void"]} as never,currentHitPoints:10,maximumHitPoints:20,temporaryHitPoints:0,packets:[{damageType:"void",sourceId:"x",dice:[{count:1,sides:6}]}]}));
 });
