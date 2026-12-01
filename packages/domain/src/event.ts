@@ -10,13 +10,14 @@ export interface DomainEvent<TType extends string = string, TPayload = JsonValue
   readonly rulesetVersion: string; readonly committedAt: ISODateTime; readonly schemaVersion: number;
 }
 type Id = string; type Ids = readonly string[]; type Obj = Readonly<Record<string, JsonValue>>;
+export interface DamagePacket { readonly damageType: string; readonly amountAfterMitigation: number; }
 export interface EventPayloads {
   DICE_ROLLED: { rollId: Id; purpose: string; formula: string; seedReference: string; faces: readonly number[]; modifiers: readonly JsonValue[]; total: number };
   CHECK_RESOLVED: { actorEntityId: Id; ability: string; skillId?: Id; dc: number; total: number; margin: number; outcome: string; rollId: Id };
   CONTEST_RESOLVED: { initiatorId: Id; defenderId: Id; totals: Obj; winnerId: Id; rollIds: Ids };
   ATTACK_RESOLVED: { attackerId: Id; targetId: Id; abilityId: Id; hit: boolean; critical: boolean; attackTotal: number; targetAC: number; rollId: Id };
-  DAMAGE_APPLIED: { sourceId: Id; targetId: Id; packets: readonly JsonValue[]; totalAfterMitigation: number; hpLost: number; tempHpLost: number };
-  HEALING_APPLIED: { sourceId: Id; targetId: Id; requestedAmount: number; hpGained: number; tempHpChanged?: number };
+  DAMAGE_APPLIED: { sourceId: Id; targetId: Id; packets: readonly DamagePacket[]; totalAfterMitigation: number; hpLost: number; tempHpLost: number };
+  HEALING_APPLIED: { sourceId: Id; targetId: Id; requestedAmount: number; hpGained: number };
   ENTITY_DEFEATED: { entityId: Id; causeEventId: Id; defeatedState: Obj };
   ENTITY_STABILIZED: { entityId: Id; sourceId: Id; method: string };
   RESOURCE_SPENT: { entityId: Id; resourceId: Id; amount: number; remaining: number };
