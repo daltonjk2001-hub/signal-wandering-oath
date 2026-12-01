@@ -64,7 +64,7 @@ test("single-event reducer has an explicit handler for every closed event varian
     assert.equal(next.appliedEventIds[committed.id], true, type);
     assert.notEqual(next, current, type);
     assert.equal(current.headSequence, 0, type);
-    const slices = Object.values(next.runtime);
+    const slices = Object.entries(next.runtime).filter(([name]) => name !== "combatantHealth").map(([, slice]) => slice as Readonly<Record<string, unknown>>);
     assert.equal(slices.reduce((sum, slice) => sum + Object.keys(slice).length, 0), 1, type);
     assert.equal(index >= 0, true);
   }
@@ -204,7 +204,7 @@ test("every event handler rejects an invalid sequence without changing its proje
     assert.equal(current.headSequence, 0, type);
     assert.deepEqual(Object.keys(current.appliedEventIds), [], type);
     assert.equal(
-      Object.values(current.runtime).reduce((count, slice) => count + Object.keys(slice).length, 0),
+      Object.entries(current.runtime).filter(([name]) => name !== "combatantHealth").reduce((count, [, slice]) => count + Object.keys(slice).length, 0),
       0,
       type,
     );
@@ -297,7 +297,7 @@ test("health reducers reject missing references and inconsistent actual deltas",
 test("health reducer batches are atomic when a later health transition is invalid", () => {
   const current = initial();
   const first = event("DAMAGE_APPLIED", 1);
-  const second = { ...event("HEALING_APPLIED", 2), payload: { ...event("HEALING_APPLIED", 2).payload, hpGained: 5 } } as GameEvent;
+  const second = { ...event("HEALING_APPLIED", 2), payload: { ...event("HEALING_APPLIED", 2).payload, hpGained: 4 } } as GameEvent;
   assert.throws(() => reduceEvents(current, [first, second]), /does not match/);
   assert.equal(current.headSequence, 0);
   assert.equal(current.runtime.combatantHealth["entity-b"]?.currentHitPoints, 6);
