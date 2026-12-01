@@ -74,8 +74,8 @@ import { parseGameCommand, parseGameEvent, SUPPORTED_GAME_COMMAND_TYPES, SUPPORT
 test("closed command/event catalogues expose every initial discriminant",()=>{
   assert.equal(SUPPORTED_GAME_COMMAND_TYPES.length,23);
   assert.equal(new Set(SUPPORTED_GAME_COMMAND_TYPES).size,23);
-  assert.equal(SUPPORTED_GAME_EVENT_TYPES.length,40);
-  assert.equal(new Set(SUPPORTED_GAME_EVENT_TYPES).size,40);
+  assert.equal(SUPPORTED_GAME_EVENT_TYPES.length,41);
+  assert.equal(new Set(SUPPORTED_GAME_EVENT_TYPES).size,41);
 });
 test("typed command parser rejects unknown discriminants and malformed variant payloads",()=>{
   const valid={...command,type:"MOVE",payload:{actorEntityId:entityId,destinationZoneId:"zone-a",pathZoneIds:["zone-a"]}};
@@ -86,9 +86,9 @@ test("typed command parser rejects unknown discriminants and malformed variant p
   rejects(()=>parseGameCommand({...valid,type:"RESOLVE_REACTION_TIMEOUT",payload:{windowId:"window-a",timedOutCandidateIds:[]}}),"FORBIDDEN");
 });
 test("typed event parser rejects unknown discriminants and malformed variant payloads",()=>{
-  const valid={...event,type:"ENTITY_STABILIZED",payload:{entityId,sourceId:"healer",method:"medicine"}};
+  const valid={...event,type:"ENTITY_STABILIZED",payload:{entityId,sourceId:"healer",method:"medicine",resolutionEventId:"check-1"}};
   assert.equal(parseGameEvent(valid).type,"ENTITY_STABILIZED");
   rejects(()=>parseGameEvent({...valid,type:"STATE_PATCHED"}),"UNKNOWN_EVENT");
-  rejects(()=>parseGameEvent({...valid,payload:{entityId,sourceId:"healer",method:"medicine",extra:true}}),"UNKNOWN_PROPERTY");
+  rejects(()=>parseGameEvent({...valid,payload:{entityId,sourceId:"healer",method:"medicine",resolutionEventId:"check-1",extra:true}}),"UNKNOWN_PROPERTY");
   rejects(()=>parseGameEvent({...valid,type:"AUTHORITY_EPOCH_CHANGED",payload:{previousEpoch:4,newEpoch:4,checkpointSequence:1,newAuthorityId:"host"}}),"INVARIANT_VIOLATION");
 });
