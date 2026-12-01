@@ -116,17 +116,17 @@ Event payloads describe facts after resolution. Events MUST be sufficient to det
 | `DICE_ROLLED` | `rollId, purpose, formula, seedReference, faces[], modifiers[], total` | Records authoritative random result and explainable inputs. Do not expose secret seed material to unauthorized projections. |
 | `CHECK_RESOLVED` | `actorEntityId, ability, skillId?, dc, total, margin, outcome, rollId` | Records resolved ability/skill check and degree/outcome. |
 | `CONTEST_RESOLVED` | `initiatorId, defenderId, totals, winnerId, rollIds[]` | Records opposed check result; tie policy follows current rules contract. |
-| `ATTACK_RESOLVED` | `attackerId, targetId, abilityId, hit, critical, attackTotal, targetAC, rollId` | Records attack result before downstream damage application. |
+| `ATTACK_RESOLVED` | `attackerId, targetId, abilityId, attackType, hit, critical, attackTotal, targetAC, rollId` | Records attack result before downstream damage application. |
 | `COMMAND_REJECTED` | Not a domain event in this catalogue | Rejection is represented by a command receipt; no canonical state event is emitted. |
 
 ### 4.2 Health, damage, and resources
 
 | Event | Payload (conceptual) | Meaning |
 |---|---|---|
-| `DAMAGE_APPLIED` | `sourceId, targetId, packets[], totalAfterMitigation, hpLost, tempHpLost` | Records resolved damage packets and actual HP/temp HP losses. |
+| `DAMAGE_APPLIED` | `sourceId, targetId, packets[], totalAfterMitigation, hpLost, tempHpLost, critical, zeroHpOutcome?, zeroHpReason?, attackEventId?` | Records resolved damage packets and actual HP/temp HP losses. |
 | `HEALING_APPLIED` | `sourceId, targetId, requestedAmount, hpGained, tempHpChanged?` | Records actual healing/resource change, not merely the requested amount. |
 | `ENTITY_DEFEATED` | `entityId, causeEventId, defeatedState` | Records entry into the rules-defined defeated/death state. |
-| `ENTITY_STABILIZED` | `entityId, sourceId, method` | Records stabilization when applicable under the rules profile. |
+| `ENTITY_STABILIZED` | `entityId, sourceId, method, resolutionEventId` | Records stabilization when applicable under the rules profile. |
 | `RESOURCE_SPENT` | `entityId, resourceId, amount, remaining` | Records a committed resource expenditure. |
 | `RESOURCE_RESTORED` | `entityId, resourceId, amount, remaining, reason` | Records a committed resource restoration. |
 
@@ -161,7 +161,7 @@ Event payloads describe facts after resolution. Events MUST be sufficient to det
 | `ITEM_GRANTED` | `entityId, itemId, quantity, sourceId` | Records inventory acquisition. |
 | `ITEM_CONSUMED` | `entityId, itemId, quantity, reason` | Records actual item consumption. |
 | `ITEM_TRANSFERRED` | `fromEntityId, toEntityId, itemId, quantity` | Records ownership transfer. |
-| `REST_COMPLETED` | `entityId, restType, elapsedMinutes, recoveredResourceIds[]` | Records a completed rest and actual recovery. |
+| `REST_COMPLETED` | `entityId, restType, elapsedMinutes, recoveredResourceIds[], startEventId?` | Records a completed rest and actual recovery. |
 | `LEVEL_UP_APPLIED` | `entityId, fromLevel, toLevel, selectedChoices[]` | Records validated progression choice application. |
 | `CAMPAIGN_CONFIG_CHANGED` | `previousRevision, configRevision, changes, effectiveAt` | Records campaign-wide mechanical dial change. |
 | `PLAYER_EXPERIENCE_UPDATED` | `playerId, preferences` | Records player-scoped presentation settings, not canonical mechanical rules. |
@@ -281,3 +281,8 @@ The Phase 1 combat event union now includes `DEATH_SAVE_RESOLVED` (`entityId`, `
 ## 13. Verified Phase 1 lifecycle checkpoint
 
 The typed damage, zero-HP outcome, death-save, stabilization event contracts and their reducer tests passed strict TypeScript checking and the full contract suite on commit `a0634c26f79188f551050e5324d91cc4f06ebcd0` (GitHub Actions run #46694800344).
+
+
+## 14. Nonlethal knockout event contract
+
+The event union now records `ATTACK_RESOLVED.attackType` (`melee` or `ranged`) so a nonlethal knockout cannot be authorized by narration or a ranged attack. `DAMAGE_APPLIED` may reference the committed melee hit through `attackEventId` when its explicit outcome is `knocked-out`. `ENTITY_FIRST_AID_APPLIED` records early recovery from a committed successful DC 10 Wisdom check. `REST_COMPLETED.startEventId` optionally binds a completed Short Rest to the knockout event; the reducer requires this causal link when the target is knocked out.
