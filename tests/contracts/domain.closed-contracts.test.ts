@@ -50,7 +50,7 @@ const events: Record<string, Record<string, unknown>> = {
   CHECK_RESOLVED: { actorEntityId: "entity-a", ability: "dexterity", dc: 12, total: 15, margin: 3, outcome: "success", rollId: "roll-1" },
   CONTEST_RESOLVED: { initiatorId: "entity-a", defenderId: "entity-b", totals: { initiator: 15, defender: 12 }, winnerId: "entity-a", rollIds: ["roll-1", "roll-2"] },
   ATTACK_RESOLVED: { attackerId: "entity-a", targetId: "entity-b", abilityId: "ability-1", hit: true, critical: false, attackTotal: 17, targetAC: 15, rollId: "roll-1" },
-  DAMAGE_APPLIED: { sourceId: "entity-a", targetId: "entity-b", packets: [{ type: "slashing", amount: 4 }], totalAfterMitigation: 4, hpLost: 4, tempHpLost: 0 },
+  DAMAGE_APPLIED: { sourceId: "entity-a", targetId: "entity-b", packets: [{ damageType: "slashing", amountAfterMitigation: 4 }], totalAfterMitigation: 4, hpLost: 4, tempHpLost: 0 },
   HEALING_APPLIED: { sourceId: "entity-a", targetId: "entity-b", requestedAmount: 5, hpGained: 5 },
   ENTITY_DEFEATED: { entityId: "entity-b", causeEventId: "event-cause", defeatedState: { state: "unconscious" } },
   ENTITY_STABILIZED: { entityId: "entity-b", sourceId: "entity-a", method: "medicine" },
@@ -139,4 +139,26 @@ test("untrusted envelopes reject inherited fields and non-plain JSON objects", (
   inheritedPayload.intent = { action: "inspect" };
   assert.throws(() => parseGameCommand({ ...commandBase, type: "SUBMIT_ACTION", payload: inheritedPayload }), DomainValidationError);
   assert.throws(() => parseGameCommand({ ...commandBase, type: "SUBMIT_ACTION", payload: { actorEntityId: "entity-a", intent: new Date(at) } }), DomainValidationError);
+});
+
+test("damage and healing payloads enforce typed, internally consistent amounts", () => {
+  const damage = events.DAMAGE_APPLIED!;
+  assert.doesNotThrow(() => parseGameEvent({ ...eventBase, type: "DAMAGE_APPLIED", payload: damage }));
+  assert.throws(() => parseGameEvent({ ...eventBase, type: "DAMAGE_APPLIED", payload: {
+    ...damage, packets: [{ damageType: "slashing", amountAfterMitigation: -1 }],
+  } }), DomainValidationError);
+  assert.throws(() => parseGameEvent({ ...eventBase, type: "DAMAGE_APPLIED", payload: {
+    ...damage, packets: [{ damageType: "slashing", amountAfterMitigation: 3 }],
+  } }), DomainValidationError);
+  assert.throws(() => parseGameEvent({ ...eventBase, type: "DAMAGE_APPLIED", payload: {
+    ...damage, packets: [{ damageType: "slashing", amountAfterMitigation: 4, unexpected: true }],
+  } }), DomainValidationError);
+  const healing = events.HEALING_APPLIED!;
+  assert.doesNotThrow(() => parseGameEvent({ ...eventBase, type: "HEALING_APPLIED", payload: healing }));
+  assert.throws(() => parseGameEvent({ ...eventBase, type: "HEALING_APPLIED", payload: {
+    ...healing, hpGained: 6,
+  } }), DomainValidationError);
+  assert.throws(() => parseGameEvent({ ...eventBase, type: "HEALING_APPLIED", payload: {
+    ...healing, tempHpChanged: 2,
+  } }), DomainValidationError);
 });
