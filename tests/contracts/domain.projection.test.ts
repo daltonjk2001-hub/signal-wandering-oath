@@ -142,3 +142,20 @@ test("projection rejects unknown, duplicate, and invalid combat health baselines
     ...input, combatantHealth: [{ ...input.combatantHealth![0]!, temporaryHitPoints: -1 }],
   }), /temporary hit points/);
 });
+
+test("projection rejects lifecycle states that contradict the zero HP policy", () => {
+  const input = seedWithCombatant();
+  const baseline = input.combatantHealth![0]!;
+  assert.throws(() => createInitialCampaignProjection({
+    ...input,
+    combatantHealth: [{ ...baseline, currentHitPoints: 0, lifecycle: { state: "active" } }],
+  }), /active combatant must have positive HP/);
+  assert.throws(() => createInitialCampaignProjection({
+    ...input,
+    combatantHealth: [{ ...baseline, zeroHpPolicy: "dies-at-zero", currentHitPoints: 0, lifecycle: { state: "unconscious", deathSaveSuccesses: 0, deathSaveFailures: 0 } }],
+  }), /dies-at-zero combatant at 0 HP must be dead/);
+  assert.throws(() => createInitialCampaignProjection({
+    ...input,
+    combatantHealth: [{ ...baseline, currentHitPoints: 0, lifecycle: { state: "unconscious", deathSaveSuccesses: 3, deathSaveFailures: 0 } }],
+  }), /death-save successes/);
+});
