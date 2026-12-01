@@ -1,8 +1,8 @@
 # Phase 1 — Semantic Gameplay Projection
 
 **Document ID:** RPG-RULES-001  
-**Version:** 0.1.0  
-**Status:** Initial design proposal — owner review required  
+**Version:** 0.2.0  
+**Status:** Owner-approved design — combat event schema refinement implemented; semantic health projection next  
 **Baseline commit reviewed:** `104963cad4bbbd1c865b099f39373934d02ae7b5`  
 **Depends on:** `DOMAIN_MODEL.md`, `COMMAND_EVENT_CATALOGUE.md`, `DETERMINISTIC_REDUCERS.md`  
 **Scope:** Define the first semantic runtime projection and the event facts needed to implement combat health transitions. This document does not implement command processing, attack resolution, dice generation, damage calculation, persistence, or AI.
@@ -27,12 +27,12 @@ At the baseline commit:
 
 - `CampaignProjection` contains validated static campaign records and a `CampaignRuntimeProjection` of named event-fact indexes.
 - The combat fact index stores `DAMAGE_APPLIED`, `HEALING_APPLIED`, `ENTITY_DEFEATED`, and `ENTITY_STABILIZED` events without interpreting their payloads.
-- `DAMAGE_APPLIED` currently carries `sourceId`, `targetId`, opaque `packets[]`, `totalAfterMitigation`, `hpLost`, and `tempHpLost`.
-- `HEALING_APPLIED` currently carries `sourceId`, `targetId`, `requestedAmount`, `hpGained`, and optional `tempHpChanged`.
+- `DAMAGE_APPLIED` carries `sourceId`, `targetId`, typed `packets[]` (`damageType`, `amountAfterMitigation`), `totalAfterMitigation`, `hpLost`, and `tempHpLost`.
+- `HEALING_APPLIED` carries `sourceId`, `targetId`, `requestedAmount`, and `hpGained`; temporary-HP changes are intentionally excluded.
 - `ENTITY_DEFEATED` currently carries an opaque `defeatedState`; `ENTITY_STABILIZED` carries `entityId`, `sourceId`, and `method`.
 - Entity profile `data` remains generic JSON. It does not currently provide a typed, validated hit-point maximum or combat baseline.
 
-These facts mean the current contracts are not yet sufficient for a safe semantic health reducer. In particular, the reducer cannot safely infer an entity's maximum/current hit points or the meaning of `tempHpChanged` / `defeatedState`.
+The payload shape is now closed for the first health slice, but the reducer still cannot infer an entity's maximum/current hit points from generic profile JSON. Defeat-state semantics remain intentionally opaque and deferred.
 
 ## 3. First semantic vertical slice
 
@@ -68,7 +68,7 @@ interface CampaignRuntimeProjection {
 }
 ```
 
-This is a proposed shape, not an approved rules definition. The initial implementation should keep the first slice narrower if needed: HP maximum/current/temporary values are required; defeat/stabilization flags should only be added once their lifecycle semantics are approved.
+This owner-approved design defines the intended projection shape; the first implementation will add only HP maximum/current/temporary values until defeat and stabilization lifecycle rules are separately specified. The initial implementation should keep the first slice narrower if needed: HP maximum/current/temporary values are required; defeat/stabilization flags should only be added once their lifecycle semantics are approved.
 
 ### 4.1 Ownership and initialization
 
@@ -101,8 +101,8 @@ Current fields are a useful starting point, but the payload needs explicit valid
 |---|---|
 | `sourceId` | Existing source entity, or a documented non-entity source representation. The current required EntityId-like string is not enough to represent environmental damage cleanly. |
 | `targetId` | Existing combatant with initialized health state. |
-| `packets[]` | Replace opaque JSON with a typed damage-packet schema before any rules component interprets damage type or provenance. |
-| `totalAfterMitigation` | Non-negative integer amount after rules-engine mitigation and before applying actual HP/temp-HP losses; confirm this precise meaning. |
+| `packets[]` | Typed packet records with `damageType` and non-negative integer `amountAfterMitigation`; packet amounts must sum to `totalAfterMitigation`. The damage-type catalogue and mitigation calculation remain rules-engine concerns. |
+| `totalAfterMitigation` | Non-negative integer sum of packet amounts after rules-engine mitigation and before applying actual HP/temp-HP losses. |
 | `hpLost` | Actual non-negative integer reduction to current HP. |
 | `tempHpLost` | Actual non-negative integer reduction to temporary HP. |
 
@@ -118,7 +118,7 @@ Reducer checks for the initial slice:
 - `requestedAmount` and `hpGained` must be non-negative integers.
 - `hpGained` is the actual current-HP increase, not the requested amount.
 - The reducer checks that applying `hpGained` does not exceed maximum HP.
-- The current optional `tempHpChanged` field is ambiguous: it does not say whether it is a signed delta, a resulting balance, or an amount granted. Do not implement against it until renamed and specified.
+- Temporary HP is not part of this event. A dedicated temporary-HP event contract is deferred until its replacement/grant semantics are separately specified.
 - Temporary HP granting/replacement should be a distinct explicit event or a precisely typed healing sub-contract; do not treat temporary HP as ordinary healing by assumption.
 
 ### 5.3 `ENTITY_DEFEATED` and `ENTITY_STABILIZED`
@@ -162,8 +162,8 @@ Only after this slice is verified should Phase 1 proceed to defeat/stabilization
 - [x] Static profile data is separated from mutable runtime health state.
 - [x] No HP maximum or lifecycle semantics are inferred from opaque JSON.
 - [x] Event payload ambiguities and required schema closures are identified.
-- [ ] Owner approves the semantic health state and event meanings.
-- [ ] Typed nested payload schemas are implemented.
+- [x] Owner approves the semantic health state and first-slice boundaries (2026-12-01).
+- [x] Typed damage packet and healing payload schemas are implemented and tested.
 - [ ] Semantic health seed and reducers are implemented and CI-verified.
 
 ## 9. Explicit deferrals
@@ -171,3 +171,17 @@ Only after this slice is verified should Phase 1 proceed to defeat/stabilization
 This design does not implement the complete 2024 rules engine. It does not define attack resolution, damage-type rules, critical hits, cover, range, opportunity attacks, death saves, conditions, concentration, initiative, turns, movement, resource recovery, inventory, or character advancement. Each requires a dedicated rules contract grounded in the approved rules profile and licensing-safe source material.
 
 It also does not change the AI Director contract, persistence architecture, campaign schema, or multiplayer authority model.
+
+
+## 10. Owner approval and schema refinement record
+
+The project owner approved this design on 2026-12-01. The first schema refinement is implemented in the domain contracts:
+
+- `DamagePacket` is `{ damageType: string; amountAfterMitigation: number }`.
+- Packet amounts and `totalAfterMitigation`, `hpLost`, and `tempHpLost` are non-negative safe integers.
+- The sum of packet `amountAfterMitigation` values must equal `totalAfterMitigation`.
+- `HEALING_APPLIED.hpGained` is a non-negative safe integer and cannot exceed `requestedAmount`.
+- The ambiguous `HEALING_APPLIED.tempHpChanged` field has been removed. Temporary-HP granting/replacement is not yet modelled.
+- Defeat and stabilization payloads remain audit-only until their lifecycle semantics are separately approved.
+
+These schema changes do not yet update runtime HP state. Semantic health initialization and damage/healing reduction remain the next implementation task.
