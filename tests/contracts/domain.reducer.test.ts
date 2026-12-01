@@ -19,7 +19,7 @@ function initial(): CampaignProjection {
       createdAt: at, updatedAt: at, schemaVersion: 1,
     },
     worlds: [], adventures: [], locations: [], zones: [], scenes: [], encounters: [], entities: [
-      { identity: { id: "entity-a" as never, campaignId, name: "Source", kind: "character", tags: [], visibility: "party", createdAt: at, updatedAt: at }, profile: { id: "profile-a" as never, entityId: "entity-a" as never, characterRole: "non-player-character", data: {}, schemaVersion: 1 } },
+      { identity: { id: "entity-a" as never, campaignId, name: "Source", kind: "character", tags: [], visibility: "party", createdAt: at, updatedAt: at }, profile: { id: "profile-a" as never, entityId: "entity-a" as never, characterRole: "player-character", playerId: "player-a" as never, data: {}, schemaVersion: 1 } },
       { identity: { id: "entity-b" as never, campaignId, name: "Target", kind: "creature", tags: [], visibility: "party", createdAt: at, updatedAt: at }, profile: { id: "profile-b" as never, entityId: "entity-b" as never, data: {}, schemaVersion: 1 } },
     ],
     combatantHealth: [{ entityId: "entity-b" as never, maximumHitPoints: 10, currentHitPoints: 6, temporaryHitPoints: 2 }],
