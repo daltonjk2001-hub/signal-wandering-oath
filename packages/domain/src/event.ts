@@ -13,7 +13,7 @@ type Id = string; type Ids = readonly string[]; type Obj = Readonly<Record<strin
 export interface DamagePacket { readonly damageType: string; readonly amountAfterMitigation: number; }
 export interface EventPayloads {
   DICE_ROLLED: { rollId: Id; purpose: string; formula: string; seedReference: string; faces: readonly number[]; modifiers: readonly JsonValue[]; total: number };
-  CHECK_RESOLVED: { actorEntityId: Id; ability: string; skillId?: Id; dc: number; total: number; margin: number; outcome: string; rollId: Id };
+  CHECK_RESOLVED: { actorEntityId: Id; ability: string; skillId?: Id; targetEntityId?: Id; dc: number; total: number; margin: number; outcome: string; rollId: Id };
   CONTEST_RESOLVED: { initiatorId: Id; defenderId: Id; totals: Obj; winnerId: Id; rollIds: Ids };
   ATTACK_RESOLVED: { attackerId: Id; targetId: Id; abilityId: Id; hit: boolean; critical: boolean; attackTotal: number; targetAC: number; rollId: Id };
   DAMAGE_APPLIED: { sourceId: Id; targetId: Id; packets: readonly DamagePacket[]; totalAfterMitigation: number; hpLost: number; tempHpLost: number; critical: boolean; zeroHpOutcome?: "unconscious" | "dead"; zeroHpReason?: "dies-at-zero" | "massive-damage" };
