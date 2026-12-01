@@ -260,4 +260,6 @@ export function parseGameEvent(value: unknown): GameEvent {
   });
   return value as GameEvent;
 }
-\nexport const SUPPORTED_GAME_COMMAND_TYPES = GAME_COMMAND_TYPES;\nexport const SUPPORTED_GAME_EVENT_TYPES = GAME_EVENT_TYPES;\n
+
+export const SUPPORTED_GAME_COMMAND_TYPES = GAME_COMMAND_TYPES;
+export const SUPPORTED_GAME_EVENT_TYPES = GAME_EVENT_TYPES;
