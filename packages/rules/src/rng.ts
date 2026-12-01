@@ -37,7 +37,7 @@ export function restoreRngState(value:RngState):RngState {
 }
 function nextWord(state:RngState):{word:bigint;state:RngState} {
   if(state.algorithm!==RNG_ALGORITHM) throw new TypeError("Unsupported RNG algorithm");
-  const [s0,s1,s2,s3]=state.words.map(parseWord);
+  const s0=parseWord(state.words[0]),s1=parseWord(state.words[1]),s2=parseWord(state.words[2]),s3=parseWord(state.words[3]);
   const result=(rotl((s1*5n)&MASK,7n)*9n)&MASK;
   const t=(s1<<17n)&MASK;
   const n0=(s0^s3)&MASK, n1=(s1^s2)&MASK, n2=(s2^s0)&MASK, n3=(s3^s1)&MASK;
