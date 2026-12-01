@@ -80,7 +80,7 @@ test("single-event reducer has an explicit handler for every closed event varian
     assert.notEqual(next, current, type);
     assert.equal(current.headSequence, type === "DEATH_SAVE_RESOLVED" || type === "ENTITY_STABILIZED" ? 1 : 0, type);
     const slices = Object.entries(next.runtime).filter(([name]) => name !== "combatantHealth").map(([, slice]) => slice as Readonly<Record<string, unknown>>);
-    assert.equal(slices.reduce((sum, slice) => sum + Object.keys(slice).length, 0), 1, type);
+    assert.equal(slices.reduce((sum, slice) => sum + Object.keys(slice).length, 0), type === "DEATH_SAVE_RESOLVED" || type === "ENTITY_STABILIZED" ? 2 : 1, type);
     assert.equal(index >= 0, true);
   }
 });
@@ -272,9 +272,11 @@ test("authority and configuration transitions reject stale and non-monotonic met
 test("damage reducer consumes temporary HP first and then current HP using recorded deltas", () => {
   const current = initial();
   const next = reduceEvent(current, event("DAMAGE_APPLIED"));
-  assert.deepEqual(next.runtime.combatantHealth["entity-b"], {
-    entityId: "entity-b", maximumHitPoints: 10, currentHitPoints: 4, temporaryHitPoints: 0,
-  });
+  assert.equal(next.runtime.combatantHealth["entity-b"]?.entityId, "entity-b");
+  assert.equal(next.runtime.combatantHealth["entity-b"]?.maximumHitPoints, 10);
+  assert.equal(next.runtime.combatantHealth["entity-b"]?.currentHitPoints, 4);
+  assert.equal(next.runtime.combatantHealth["entity-b"]?.temporaryHitPoints, 0);
+  assert.equal(next.runtime.combatantHealth["entity-b"]?.lifecycle.state, "active");
   assert.equal(Object.keys(next.runtime.combatFacts).length, 1);
   assert.equal(current.runtime.combatantHealth["entity-b"]?.currentHitPoints, 6);
   assert.equal(current.runtime.combatantHealth["entity-b"]?.temporaryHitPoints, 2);
@@ -410,7 +412,7 @@ test("death saves implement natural 1, natural 20, three successes, and three fa
     const prepared = rollThenDeathSave(12, i + 1);
     const state = i === 1 ? prepared.state : successes;
     const save = i === 1 ? prepared.save : {
-      ...event("DEATH_SAVE_RESOLVED", state.headSequence + 1),
+      ...event("DEATH_SAVE_RESOLVED", state.headSequence + 1), id: asEventId("death-success-" + i),
       payload: { entityId: "entity-b", rollEventId: "roll-success-" + i, d20: 12 },
     } as GameEvent;
     if (i > 1) {
@@ -428,7 +430,7 @@ test("death saves implement natural 1, natural 20, three successes, and three fa
   for (let i = 1; i <= 3; i++) {
     const roll = { ...event("DICE_ROLLED", dead.headSequence + 1), id: asEventId("roll-failure-" + i), payload: { rollId: "roll-failure-" + i, purpose: "death-save", formula: "1d20", seedReference: "seed", faces: [2], modifiers: [], total: 2 } } as GameEvent;
     const withRoll = reduceEvent(dead, roll);
-    const save = { ...event("DEATH_SAVE_RESOLVED", withRoll.headSequence + 1), payload: { entityId: "entity-b", rollEventId: roll.id, d20: 2 } } as GameEvent;
+    const save = { ...event("DEATH_SAVE_RESOLVED", withRoll.headSequence + 1), id: asEventId("death-failure-" + i), payload: { entityId: "entity-b", rollEventId: roll.id, d20: 2 } } as GameEvent;
     dead = reduceEvent(withRoll, save);
   }
   assert.equal(dead.runtime.combatantHealth["entity-b"]?.lifecycle.state, "dead");
