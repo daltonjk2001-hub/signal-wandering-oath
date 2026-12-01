@@ -1,8 +1,8 @@
 # Phase 1 — Semantic Gameplay Projection
 
 **Document ID:** RPG-RULES-001  
-**Version:** 0.4.0  
-**Status:** Owner-approved design — semantic HP and core zero-HP lifecycle implemented; CI verification pending; nonlethal knockout deferred  
+**Version:** 0.5.0  
+**Status:** Owner-approved design — semantic HP and core zero-HP lifecycle implemented and CI-verified; nonlethal knockout deferred  
 **Baseline commit reviewed:** `104963cad4bbbd1c865b099f39373934d02ae7b5`  
 **Depends on:** `DOMAIN_MODEL.md`, `COMMAND_EVENT_CATALOGUE.md`, `DETERMINISTIC_REDUCERS.md`  
 **Scope:** Define the first semantic runtime projection and the event facts needed to implement combat health transitions. This document does not implement command processing, attack resolution, dice generation, damage calculation, persistence, or AI.
@@ -195,3 +195,8 @@ The exact implementation commit `0ebe3972900db5c0ab0e7c44fe4e4da02cc4006b` passe
 The semantic health projection now includes explicit `zeroHpPolicy` and lifecycle state. `DAMAGE_APPLIED` applies the zero-HP outcome atomically with HP/temp-HP loss; `DEATH_SAVE_RESOLVED` applies death-save counters and natural 1/20 behavior from a causally referenced committed d20 roll; `ENTITY_STABILIZED` applies Stable from a causally referenced successful DC 10 Wisdom check. Healing that restores HP returns the entity to Active. The implementation and tests are recorded in `ZERO_HP_LIFECYCLE.md`.
 
 Nonlethal melee knockout/Short Rest, full Unconscious condition effects, Stable recovery timer, turn scheduling, maximum HP reaching 0, and resurrection remain deferred.
+
+
+## 11. Verified lifecycle checkpoint
+
+The semantic HP and core zero-HP lifecycle implementation passed strict TypeScript checking and all contract tests on commit `a0634c26f79188f551050e5324d91cc4f06ebcd0` (GitHub Actions run #46694800344).
