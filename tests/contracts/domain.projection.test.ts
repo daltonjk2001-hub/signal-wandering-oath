@@ -96,3 +96,46 @@ test("factory rejects duplicate branch identities", () => {
   const invalid = { ...input, branches: [branch, { ...branch, name: "duplicate" }] };
   assert.throws(() => createInitialCampaignProjection(invalid), /duplicate id/);
 });
+
+function seedWithCombatant(): CampaignProjectionSeed {
+  const base = seed();
+  const entity = {
+    identity: { id: "combatant-1" as never, campaignId, name: "Combatant", kind: "creature" as const, tags: [], visibility: "party" as const, createdAt: at, updatedAt: at },
+    profile: { id: "creature-profile-1" as never, entityId: "combatant-1" as never, data: {}, schemaVersion: 1 },
+  };
+  return {
+    ...base,
+    campaign: { ...base.campaign, entityIds: ["combatant-1" as never] },
+    entities: [entity],
+    combatantHealth: [{ entityId: "combatant-1" as never, maximumHitPoints: 12, currentHitPoints: 9, temporaryHitPoints: 2 }],
+  };
+}
+
+test("projection seeds validated immutable combatant health state", () => {
+  const input = seedWithCombatant();
+  const projection = createInitialCampaignProjection(input);
+  const health = projection.runtime.combatantHealth["combatant-1"];
+  assert.deepEqual(health, { entityId: "combatant-1", maximumHitPoints: 12, currentHitPoints: 9, temporaryHitPoints: 2 });
+  assert.ok(Object.isFrozen(projection.runtime.combatantHealth));
+  assert.ok(Object.isFrozen(health));
+  assert.notEqual(health, input.combatantHealth?.[0]);
+});
+
+test("projection rejects unknown, duplicate, and invalid combat health baselines", () => {
+  const input = seedWithCombatant();
+  assert.throws(() => createInitialCampaignProjection({
+    ...input, combatantHealth: [{ ...input.combatantHealth![0]!, entityId: "missing" as never }],
+  }), /unknown entity/);
+  assert.throws(() => createInitialCampaignProjection({
+    ...input, combatantHealth: [input.combatantHealth![0]!, input.combatantHealth![0]!],
+  }), /duplicate combat health baseline/);
+  assert.throws(() => createInitialCampaignProjection({
+    ...input, combatantHealth: [{ ...input.combatantHealth![0]!, currentHitPoints: 13 }],
+  }), /current hit points/);
+  assert.throws(() => createInitialCampaignProjection({
+    ...input, combatantHealth: [{ ...input.combatantHealth![0]!, maximumHitPoints: 0 }],
+  }), /maximum hit points/);
+  assert.throws(() => createInitialCampaignProjection({
+    ...input, combatantHealth: [{ ...input.combatantHealth![0]!, temporaryHitPoints: -1 }],
+  }), /temporary hit points/);
+});
