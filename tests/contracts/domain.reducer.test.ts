@@ -504,3 +504,55 @@ test("stabilization requires a successful committed Wisdom check for the target"
   const next = reduceEvent(withCheck, stabilized);
   assert.equal(next.runtime.combatantHealth["entity-b"]?.lifecycle.state, "stable");
 });
+
+test("damage at 0 HP equal to maximum HP causes immediate death even when temporary HP absorbs it", () => {
+  const base = initial(true);
+  const health = base.runtime.combatantHealth["entity-b"]!;
+  const withTempHp = Object.freeze({
+    ...base,
+    runtime: Object.freeze({
+      ...base.runtime,
+      combatantHealth: Object.freeze({
+        ...base.runtime.combatantHealth,
+        "entity-b": Object.freeze({ ...health, temporaryHitPoints: 12 }),
+      }),
+    }),
+  });
+  const damage = {
+    ...event("DAMAGE_APPLIED"),
+    payload: {
+      sourceId: "entity-a", targetId: "entity-b",
+      packets: [{ damageType: "fire", amountAfterMitigation: 10 }],
+      totalAfterMitigation: 10, hpLost: 0, tempHpLost: 10, critical: false,
+    },
+  } as GameEvent;
+  const next = reduceEvent(withTempHp, damage);
+  assert.equal(next.runtime.combatantHealth["entity-b"]?.lifecycle.state, "dead");
+});
+
+test("death saves reject non-death-save rolls and stabilizing checks that are not DC 10", () => {
+  const base = initial(true);
+  const wrongRoll = {
+    ...event("DICE_ROLLED"),
+    payload: { rollId: "roll-wrong", purpose: "attack", formula: "1d20", seedReference: "seed", faces: [12], modifiers: [], total: 12 },
+  } as GameEvent;
+  const withRoll = reduceEvent(base, wrongRoll);
+  const save = {
+    ...event("DEATH_SAVE_RESOLVED", 2),
+    payload: { entityId: "entity-b", rollEventId: wrongRoll.id, d20: 12 },
+    causedByEventIds: [wrongRoll.id],
+  } as GameEvent;
+  assert.throws(() => reduceEvent(withRoll, save), /committed single-d20 roll/);
+
+  const check = {
+    ...event("CHECK_RESOLVED"),
+    payload: { actorEntityId: "entity-a", targetEntityId: "entity-b", ability: "wisdom", dc: 15, total: 16, margin: 1, outcome: "success", rollId: "medicine-roll" },
+  } as GameEvent;
+  const withCheck = reduceEvent(base, check);
+  const stabilize = {
+    ...event("ENTITY_STABILIZED", 2),
+    payload: { entityId: "entity-b", sourceId: "entity-a", method: "medicine", resolutionEventId: check.id },
+    causedByEventIds: [check.id],
+  } as GameEvent;
+  assert.throws(() => reduceEvent(withCheck, stabilize), /successful Wisdom check/);
+});
