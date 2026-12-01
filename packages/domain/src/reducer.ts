@@ -252,8 +252,15 @@ export function reduceEvent(state: CampaignProjection, event: GameEvent): Campai
       break;
 
     case "ENTITY_DEFEATED":
-    case "ENTITY_STABILIZED":
       runtime = updateRuntime(runtime, "combatFacts", event);
+      break;
+
+    case "ENTITY_STABILIZED":
+      runtime = reduceStabilizedEvent(state, runtime, event);
+      break;
+
+    case "DEATH_SAVE_RESOLVED":
+      runtime = reduceDeathSaveEvent(state, runtime, event);
       break;
 
     case "RESOURCE_SPENT":
