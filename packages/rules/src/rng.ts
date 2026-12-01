@@ -17,13 +17,23 @@ function hexWord(value:bigint):string { return value.toString(16).padStart(16,"0
 function parseWord(value:string):bigint { return BigInt("0x"+value); }
 function rotl(x:bigint,k:bigint):bigint { return ((x<<k)|(x>>(64n-k)))&MASK; }
 function freezeState(state:RngState):RngState { return Object.freeze({...state,words:Object.freeze([...state.words]) as unknown as readonly [string,string,string,string]}); }
-export function createRngState(seedHex:string,commitmentHash:string,rngEpoch=0,drawIndex=0):RngState {
+export function createRngState(seedHex:string,commitmentHash:string,rngEpoch=0):RngState {
   if(!/^[0-9a-f]{64}$/iu.test(seedHex)) throw new TypeError("seedHex must contain exactly 256 bits as 64 hexadecimal characters");
   if(!/^[0-9a-f]{64}$/iu.test(commitmentHash)) throw new TypeError("commitmentHash must be a 256-bit hexadecimal digest");
-  assertInteger(rngEpoch,0,"rngEpoch"); assertInteger(drawIndex,0,"drawIndex");
+  assertInteger(rngEpoch,0,"rngEpoch");
   const words=[0,1,2,3].map(i=>seedHex.slice(i*16,(i+1)*16).toLowerCase()) as [string,string,string,string];
   if(words.every(w=>parseWord(w)===0n)) throw new RangeError("The all-zero xoshiro state is invalid");
-  return freezeState({algorithm:RNG_ALGORITHM,seedHex:seedHex.toLowerCase(),commitmentHash:commitmentHash.toLowerCase(),rngEpoch,drawIndex,words});
+  return freezeState({algorithm:RNG_ALGORITHM,seedHex:seedHex.toLowerCase(),commitmentHash:commitmentHash.toLowerCase(),rngEpoch,drawIndex:0,words});
+}
+
+/** Restore a previously serialized stream state without silently resetting its PRNG words. */
+export function restoreRngState(value:RngState):RngState {
+  if(value.algorithm!==RNG_ALGORITHM) throw new TypeError("Unsupported RNG algorithm");
+  if(!/^[0-9a-f]{64}$/iu.test(value.seedHex)||!/^[0-9a-f]{64}$/iu.test(value.commitmentHash)) throw new TypeError("Malformed RNG seed or commitment");
+  assertInteger(value.rngEpoch,0,"rngEpoch");assertInteger(value.drawIndex,0,"drawIndex");
+  if(!Array.isArray(value.words)||value.words.length!==4||value.words.some(w=>typeof w!=="string"||!/^[0-9a-f]{16}$/iu.test(w))) throw new TypeError("RNG state must contain four 64-bit hexadecimal words");
+  if(value.words.every(w=>parseWord(w)===0n)) throw new RangeError("The all-zero xoshiro state is invalid");
+  return freezeState({...value,seedHex:value.seedHex.toLowerCase(),commitmentHash:value.commitmentHash.toLowerCase(),words:value.words.map(w=>w.toLowerCase()) as [string,string,string,string]});
 }
 function nextWord(state:RngState):{word:bigint;state:RngState} {
   if(state.algorithm!==RNG_ALGORITHM) throw new TypeError("Unsupported RNG algorithm");
