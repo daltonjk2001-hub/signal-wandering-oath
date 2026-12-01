@@ -1,8 +1,8 @@
 # Phase 1 — Semantic Gameplay Projection
 
 **Document ID:** RPG-RULES-001  
-**Version:** 0.7.0  
-**Status:** Owner-approved design — semantic HP and core zero-HP lifecycle implemented and CI-verified; nonlethal knockout implemented and CI-verified  
+**Version:** 0.8.0  
+**Status:** Owner-approved design — semantic HP and core zero-HP lifecycle implemented and CI-verified; nonlethal knockout implemented and CI-verified; Unconscious effects contract implemented  
 **Baseline commit reviewed:** `104963cad4bbbd1c865b099f39373934d02ae7b5`  
 **Depends on:** `DOMAIN_MODEL.md`, `COMMAND_EVENT_CATALOGUE.md`, `DETERMINISTIC_REDUCERS.md`  
 **Scope:** Define the first semantic runtime projection and the event facts needed to implement combat health transitions. This document does not implement command processing, attack resolution, dice generation, damage calculation, persistence, or AI.
