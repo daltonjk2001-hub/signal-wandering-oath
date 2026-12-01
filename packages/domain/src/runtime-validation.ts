@@ -259,7 +259,9 @@ export function parseGameEvent(value: unknown): GameEvent {
       bool(p.critical,"$.payload.critical");
       if(p.zeroHpOutcome!==undefined) oneOf(p.zeroHpOutcome,"$.payload.zeroHpOutcome",["unconscious","dead"] as const);
       if(p.zeroHpReason!==undefined) oneOf(p.zeroHpReason,"$.payload.zeroHpReason",["dies-at-zero","massive-damage"] as const);
-      if((p.zeroHpOutcome===undefined)!==(p.zeroHpReason===undefined)) fail("$.payload.zeroHpReason","Zero-HP outcome and reason must be supplied together","INVARIANT_VIOLATION");
+      if(p.zeroHpOutcome==="dead" && p.zeroHpReason===undefined) fail("$.payload.zeroHpReason","A dead zero-HP outcome requires a reason","INVARIANT_VIOLATION");
+      if(p.zeroHpOutcome==="unconscious" && p.zeroHpReason!==undefined) fail("$.payload.zeroHpReason","An unconscious zero-HP outcome must not carry an instant-death reason","INVARIANT_VIOLATION");
+      if(p.zeroHpOutcome===undefined && p.zeroHpReason!==undefined) fail("$.payload.zeroHpOutcome","A zero-HP reason requires an outcome","INVARIANT_VIOLATION");
       const packetTotal=(p.packets as RecordValue[]).reduce((sum,packet)=>sum+(packet.amountAfterMitigation as number),0);
       if(packetTotal!==p.totalAfterMitigation) fail("$.payload.totalAfterMitigation","Must equal the sum of packet amounts after mitigation","INVARIANT_VIOLATION");
     }
