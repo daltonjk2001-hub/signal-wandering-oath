@@ -1,5 +1,5 @@
 import { assertNeverEvent, type GameEvent, type GameEventType } from "./event";
-import type { CampaignProjection, CampaignRuntimeProjection } from "./projection";
+import type { CampaignProjection, CampaignRuntimeProjection, CombatantHealthState } from "./projection";
 import { assertReducerEventEnvelope, ReducerError } from "./reducer-guards";
 
 type EventOf<T extends GameEventType> = Extract<GameEvent, { readonly type: T }>;
@@ -46,6 +46,66 @@ function updateRuntime<K extends keyof CampaignRuntimeProjection, T extends Game
   return Object.freeze(next);
 }
 
+function reduceCombatHealthEvent(
+  state: CampaignProjection,
+  runtime: CampaignRuntimeProjection,
+  event: Extract<GameEvent, { readonly type: "DAMAGE_APPLIED" | "HEALING_APPLIED" }>,
+): CampaignRuntimeProjection {
+  const { sourceId, targetId } = event.payload;
+  const context = { eventId: event.id, eventType: event.type, campaignId: event.campaignId, branchId: event.branchId };
+  if (state.entities[sourceId] === undefined) {
+    throw new ReducerError("UNKNOWN_REFERENCE", "Combat event source entity does not exist", { ...context, actual: sourceId });
+  }
+  const prior = runtime.combatantHealth[targetId];
+  if (state.entities[targetId] === undefined || prior === undefined) {
+    throw new ReducerError("UNKNOWN_REFERENCE", "Combat event target has no initialized health state", { ...context, actual: targetId });
+  }
+
+  let nextHealth: CombatantHealthState;
+  if (event.type === "DAMAGE_APPLIED") {
+    const { packets, totalAfterMitigation, hpLost, tempHpLost } = event.payload;
+    const packetTotal = packets.reduce((sum, packet) => sum + packet.amountAfterMitigation, 0);
+    const numericValues = [totalAfterMitigation, hpLost, tempHpLost, ...packets.map((packet) => packet.amountAfterMitigation)];
+    if (numericValues.some((value) => !Number.isSafeInteger(value) || value < 0) ||
+        packetTotal !== totalAfterMitigation) {
+      throw new ReducerError("INVALID_TRANSITION", "Damage payload amounts are invalid or inconsistent", { ...context });
+    }
+    const expectedTempHpLost = Math.min(prior.temporaryHitPoints, totalAfterMitigation);
+    const remainingDamage = totalAfterMitigation - expectedTempHpLost;
+    const expectedHpLost = Math.min(prior.currentHitPoints, remainingDamage);
+    if (tempHpLost !== expectedTempHpLost || hpLost !== expectedHpLost) {
+      throw new ReducerError("INVALID_TRANSITION", "Recorded HP losses do not match the target's prior HP and temporary HP", {
+        ...context, expected: expectedHpLost + expectedTempHpLost, actual: hpLost + tempHpLost,
+      });
+    }
+    nextHealth = Object.freeze({
+      ...prior,
+      currentHitPoints: prior.currentHitPoints - hpLost,
+      temporaryHitPoints: prior.temporaryHitPoints - tempHpLost,
+    });
+  } else {
+    const { requestedAmount, hpGained } = event.payload;
+    if (!Number.isSafeInteger(requestedAmount) || requestedAmount < 0 ||
+        !Number.isSafeInteger(hpGained) || hpGained < 0) {
+      throw new ReducerError("INVALID_TRANSITION", "Healing amounts must be non-negative safe integers", { ...context });
+    }
+    const expectedHpGained = Math.min(requestedAmount, prior.maximumHitPoints - prior.currentHitPoints);
+    if (hpGained !== expectedHpGained) {
+      throw new ReducerError("INVALID_TRANSITION", "Recorded HP gained does not match the target's available HP capacity", {
+        ...context, expected: expectedHpGained, actual: hpGained,
+      });
+    }
+    nextHealth = Object.freeze({
+      ...prior,
+      currentHitPoints: prior.currentHitPoints + hpGained,
+    });
+  }
+
+  const combatFacts = appendFact(runtime.combatFacts, event);
+  const combatantHealth = freezeMap({ ...runtime.combatantHealth, [targetId]: nextHealth });
+  return Object.freeze({ ...runtime, combatFacts, combatantHealth });
+}
+
 /**
  * Apply exactly one validated, committed event. This first reducer layer records
  * authoritative facts without interpreting opaque payload substructures.
@@ -64,6 +124,9 @@ export function reduceEvent(state: CampaignProjection, event: GameEvent): Campai
 
     case "DAMAGE_APPLIED":
     case "HEALING_APPLIED":
+      runtime = reduceCombatHealthEvent(state, runtime, event);
+      break;
+
     case "ENTITY_DEFEATED":
     case "ENTITY_STABILIZED":
       runtime = updateRuntime(runtime, "combatFacts", event);
