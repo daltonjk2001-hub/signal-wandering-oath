@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import { planMovement,commitMovement } from "../../packages/rules/src";
+import type { ZoneConnection } from "../../packages/rules/src";
 const zones=[{id:"a",capacity:4,occupantIds:["pc"]},{id:"b",capacity:4,occupantIds:[]},{id:"c",capacity:1,occupantIds:["other"]}];
-const connections=[{fromZoneId:"a",toZoneId:"b",traversalCost:1},{fromZoneId:"b",toZoneId:"c",traversalCost:2,difficultFooting:true}];
+const connections:ZoneConnection[]=[{fromZoneId:"a",toZoneId:"b",traversalCost:1},{fromZoneId:"b",toZoneId:"c",traversalCost:2,difficultFooting:true}];
 const base={actorId:"pc",fromZoneId:"a",pathZoneIds:["b"],zones,connections,movementAvailable:6,capabilityTags:[],voluntary:true,isEngaged:true,threats:[{entityId:"z",hostile:true,canSee:true,canReach:true,reactionAvailable:true,initiativeOrder:2},{entityId:"x",hostile:true,canSee:true,canReach:true,reactionAvailable:true,initiativeOrder:1}]};
 test("movement validates connected path and calculates traversal and difficult-footing costs",()=>{
  const p=planMovement({...base,pathZoneIds:["b","c"],zones:[...zones.slice(0,2),{id:"c",capacity:4,occupantIds:[]}]});
