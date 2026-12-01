@@ -9,9 +9,9 @@
 
 ## 1. Purpose
 
-The semantic health slice now maintains maximum, current, and temporary HP and applies committed damage/healing facts. It deliberately does not model what happens when current HP reaches zero.
+The semantic health slice now maintains maximum, current, and temporary HP, plus explicit zero-HP policy and lifecycle state. Committed damage, death-save, stabilization, and healing events update that state deterministically.
 
-The next step is to make zero-HP outcomes explicit and replayable without treating every entity as if it followed the same lifecycle. The rules profile and explicit combat baseline must determine the applicable policy; reducers must not infer it from a generic entity name or profile JSON.
+The rules profile and explicit combat baseline determine the applicable zero-HP policy; reducers do not infer it from a generic entity name or profile JSON.
 
 ## 2. Rules basis from the project reference
 
@@ -66,7 +66,7 @@ interface CombatantHealthState {
 }
 ```
 
-This is a proposal. The exact policy selection mechanism and whether NPCs use character-style death saves must be explicitly resolved by the approved rules profile/content. The reducer should receive a resolved `zeroHpPolicy` in the validated checkpoint baseline, not infer one.
+The policy selection mechanism and whether NPCs use character-style death saves must be explicitly resolved by the approved rules profile/content. The reducer receives a resolved `zeroHpPolicy` in the validated checkpoint baseline, not infer one.
 
 ### 4.1 State invariants
 
@@ -81,7 +81,7 @@ This is a proposal. The exact policy selection mechanism and whether NPCs use ch
 - Healing that restores at least 1 current HP transitions the creature to `active` and resets death-save counters.
 - No ordinary damage/healing event may revive a `dead` combatant.
 
-## 5. Proposed event contract changes
+## 5. Event contract
 
 The legacy `ENTITY_DEFEATED` payload contains opaque `defeatedState`; it is not used for the new semantic lifecycle. `ENTITY_STABILIZED` now includes a reference to the successful check event.
 
@@ -102,8 +102,7 @@ Both fields must be present together only when the damage event first reduces po
 A dedicated event records:
 
 - entity ID
-- d20 face (1–20)
-- the committed d20 face (1–20)
+- committed d20 face (1–20)
 - the referenced `DICE_ROLLED` event ID, included in `causedByEventIds`
 
 The reducer does not roll. It verifies the referenced single-d20 event and face, then applies the deterministic success/failure counters and natural-1/natural-20 consequences. Natural 20 restores exactly 1 HP and resets the lifecycle to Active.
@@ -143,7 +142,6 @@ Unless separately specified and tested, this lifecycle slice does not implement:
 
 - Death and resurrection magic, revival, or effects that restore a dead creature.
 - Maximum HP reaching 0, which the official 2024 rules treat as instant death; it needs a separately typed maximum-HP-change event before this projection can enforce it.
-- Maximum HP reduced to 0 by an effect.
 - Exhaustive monster-specific exceptions to the normal monster-at-zero rule.
 - All instant-death spells, hazards, traps, massive damage variants, or special damage riders.
 - Exhaustive condition mechanics beyond the Unconscious state consequences required by the combat slice.
@@ -178,7 +176,7 @@ The implementation will model the core Basic Rules subset only. It will not infe
 
 ## 11. Implemented core lifecycle slice
 
-The first lifecycle implementation is intentionally narrower than the full design:
+The implemented lifecycle slice is intentionally narrower than the full design:
 
 - `CombatantHealthBaseline` now requires an explicit `zeroHpPolicy` (`death-saves` or `dies-at-zero`) and an explicit lifecycle state. Checkpoint creation validates the policy/state/HP combination and rejects a `dies-at-zero` combatant at 0 HP unless already dead.
 - `DAMAGE_APPLIED` now carries the authoritative `critical` flag and, when the event first reduces positive HP to 0, the explicit `zeroHpOutcome` and `zeroHpReason`. The reducer checks the declared result against the initialized policy and overkill amount, and applies the resulting unconscious/dead state in the same event transition.
