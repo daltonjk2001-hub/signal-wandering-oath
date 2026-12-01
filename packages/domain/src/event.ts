@@ -2,7 +2,7 @@ import type { BranchId, CampaignId, CommandId, EventId, PlayerId } from "./ids";
 import type { ISODateTime, JsonValue } from "./model";
 
 /** Broad event envelope retained for transport compatibility; use parseGameEvent at trust boundaries. */
-export interface DomainEvent<TType extends string = string, TPayload extends JsonValue = JsonValue> {
+export interface DomainEvent<TType extends string = string, TPayload = JsonValue> {
   readonly id: EventId; readonly campaignId: CampaignId; readonly branchId: BranchId;
   readonly sequence: number; readonly authorityEpoch: number; readonly commandId?: CommandId;
   readonly actorPlayerId?: PlayerId; readonly type: TType; readonly payload: TPayload;
