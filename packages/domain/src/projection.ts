@@ -15,7 +15,7 @@ export type ResolutionEvent = EventOf<
   "DICE_ROLLED" | "CHECK_RESOLVED" | "CONTEST_RESOLVED" | "ATTACK_RESOLVED"
 >;
 export type CombatEvent = EventOf<
-  "DAMAGE_APPLIED" | "HEALING_APPLIED" | "ENTITY_DEFEATED" | "ENTITY_STABILIZED"
+  "DAMAGE_APPLIED" | "HEALING_APPLIED" | "ENTITY_DEFEATED" | "ENTITY_STABILIZED" | "DEATH_SAVE_RESOLVED"
 >;
 export type ResourceEvent = EventOf<"RESOURCE_SPENT" | "RESOURCE_RESTORED" | "REST_COMPLETED">;
 export type EncounterEvent = EventOf<
