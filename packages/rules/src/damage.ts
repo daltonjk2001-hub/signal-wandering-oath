@@ -19,6 +19,9 @@ export interface DamagePacketInput {
 export interface DamagePacketResult {
   readonly damageType:string;
   readonly sourceId:string;
+  readonly critical:boolean;
+  readonly resistanceSourceIds:readonly string[];
+  readonly vulnerabilitySourceIds:readonly string[];
   readonly diceFaces:readonly number[];
   readonly rolledDiceTotal:number;
   readonly fixedModifier:number;
@@ -30,8 +33,11 @@ export interface DamagePacketResult {
   readonly reductions:readonly {sourceId:string;amountApplied:number;priority:number}[];
   readonly amountAfterMitigation:number;
 }
+export interface DamageTypeRegistry { readonly rulesetVersion:string; readonly additionalTypes?:readonly string[]; }
+export const CORE_DAMAGE_TYPES=Object.freeze(["bludgeoning","piercing","slashing","fire","cold","lightning","thunder","acid","poison","necrotic","radiant","psychic","force"] as const);
 export interface DamageResolutionInput {
   readonly state:RngState;
+  readonly damageTypeRegistry?:DamageTypeRegistry;
   readonly packets:readonly DamagePacketInput[];
   readonly currentHitPoints:number;
   readonly maximumHitPoints:number;
@@ -56,10 +62,14 @@ export function resolveDamage(input:DamageResolutionInput):DamageResolutionResul
  integer(input.maximumHitPoints,"maximumHitPoints",1); integer(input.currentHitPoints,"currentHitPoints"); integer(input.temporaryHitPoints,"temporaryHitPoints");
  if(input.currentHitPoints>input.maximumHitPoints) throw new RangeError("currentHitPoints cannot exceed maximumHitPoints");
  if(!Array.isArray(input.packets)||input.packets.length===0) throw new TypeError("At least one damage packet is required");
+ const extra=input.damageTypeRegistry?.additionalTypes??[];
+ if(extra.length>0&&(!input.damageTypeRegistry?.rulesetVersion||!input.damageTypeRegistry.rulesetVersion.trim()))throw new TypeError("Custom damage types require a versioned ruleset registry");
+ const knownTypes=new Set<string>([...CORE_DAMAGE_TYPES,...extra]);
+ if(extra.some(x=>typeof x!=="string"||!x.trim()||x.length>64)||new Set(extra).size!==extra.length)throw new TypeError("Additional damage types must be unique non-empty identifiers");
  let state=input.state, total=0;
  const packets:DamagePacketResult[]=[];
  for(const packet of input.packets) {
-  if(typeof packet.damageType!=="string"||!packet.damageType.trim()||packet.damageType.length>64) throw new TypeError("damageType must be a non-empty registered type identifier");
+  if(typeof packet.damageType!=="string"||!knownTypes.has(packet.damageType)) throw new TypeError("damageType is not present in the active ruleset registry: "+String(packet.damageType));
   if(typeof packet.sourceId!=="string"||!packet.sourceId.trim()) throw new TypeError("sourceId must be non-empty");
   integer(packet.fixedModifier??0,"fixedModifier");
   if(!Array.isArray(packet.dice)||packet.dice.length===0) throw new TypeError("Each damage packet requires at least one die expression");
@@ -92,7 +102,7 @@ export function resolveDamage(input:DamageResolutionInput):DamageResolutionResul
    applied.push(Object.freeze({sourceId:reduction.sourceId,amountApplied,priority:reduction.priority}));
   }
   total+=after; if(!Number.isSafeInteger(total)) throw new RangeError("total damage exceeds safe integer range");
-  packets.push(Object.freeze({damageType:packet.damageType,sourceId:packet.sourceId,diceFaces:Object.freeze(faces),rolledDiceTotal:diceTotal,fixedModifier:fixed,rawDamage:raw,immune,resistanceApplied,vulnerabilityApplied,afterMultiplier:immune?0:(raw===0?0:(resistanceApplied?Math.floor(raw/2):vulnerabilityApplied?raw*2:raw)),reductions:Object.freeze(applied),amountAfterMitigation:after}));
+  packets.push(Object.freeze({damageType:packet.damageType,sourceId:packet.sourceId,critical:packet.critical??false,resistanceSourceIds:Object.freeze(resist),vulnerabilitySourceIds:Object.freeze(vuln),diceFaces:Object.freeze(faces),rolledDiceTotal:diceTotal,fixedModifier:fixed,rawDamage:raw,immune,resistanceApplied,vulnerabilityApplied,afterMultiplier:immune?0:(raw===0?0:(resistanceApplied?Math.floor(raw/2):vulnerabilityApplied?raw*2:raw)),reductions:Object.freeze(applied),amountAfterMitigation:after}));
  }
  const temporaryHitPointsLost=Math.min(input.temporaryHitPoints,total);
  const preTempHpDamage=total;
