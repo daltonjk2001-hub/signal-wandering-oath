@@ -176,7 +176,7 @@ const COMMAND_SCHEMAS: Readonly<Record<GameCommandType, PayloadSchema>> = {
 };
 const EVENT_SCHEMAS: Readonly<Record<GameEventType, PayloadSchema>> = {
   DICE_ROLLED:{rollId:"id",purpose:"string",formula:"string",seedReference:"string",faces:"jsonArray",modifiers:"jsonArray",total:"number"},
-  CHECK_RESOLVED:{actorEntityId:"id",ability:"string",skillId:"id",dc:"number",total:"number",margin:"number",outcome:"string",rollId:"id"},
+  CHECK_RESOLVED:{actorEntityId:"id",ability:"string",skillId:"id",targetEntityId:"id",dc:"number",total:"number",margin:"number",outcome:"string",rollId:"id"},
   CONTEST_RESOLVED:{initiatorId:"id",defenderId:"id",totals:"json",winnerId:"id",rollIds:"ids"},
   ATTACK_RESOLVED:{attackerId:"id",targetId:"id",abilityId:"id",hit:"boolean",critical:"boolean",attackTotal:"number",targetAC:"number",rollId:"id"},
   DAMAGE_APPLIED:{sourceId:"id",targetId:"id",packets:"damagePackets",totalAfterMitigation:"number",hpLost:"number",tempHpLost:"number",critical:"boolean",zeroHpOutcome:"string",zeroHpReason:"string"},
@@ -250,7 +250,7 @@ export function parseGameEvent(value: unknown): GameEvent {
   const o=value as RecordValue;
   if(typeof o.type!=="string" || !Object.prototype.hasOwnProperty.call(EVENT_SCHEMAS,o.type)) fail("$.type","Unknown event type","UNKNOWN_EVENT");
   const type=o.type as GameEventType;
-  const optionalFields: Partial<Record<GameEventType, readonly string[]>> = { CHECK_RESOLVED:["skillId"], CONCENTRATION_BROKEN:["causeEventId"], DAMAGE_APPLIED:["zeroHpOutcome","zeroHpReason"] };
+  const optionalFields: Partial<Record<GameEventType, readonly string[]>> = { CHECK_RESOLVED:["skillId","targetEntityId"], CONCENTRATION_BROKEN:["causeEventId"], DAMAGE_APPLIED:["zeroHpOutcome","zeroHpReason"] };
   validatePayload(o.payload,"$.GameEvent.payload",EVENT_SCHEMAS[type],optionalFields[type] ?? [],(p)=>{
     if(type==="DAMAGE_APPLIED") {
       integer(p.totalAfterMitigation,"$.payload.totalAfterMitigation");
