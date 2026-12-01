@@ -38,7 +38,7 @@ export interface CommandPayloads {
   ADVANCE_ENCOUNTER_SCHEDULER: { readonly encounterId: Id; readonly schedulerToken: string };
   APPLY_CONTENT_MIGRATION: { readonly migrationId: Id; readonly fromVersion: string; readonly toVersion: string };
 }
-export type GameCommandType = keyof CommandPayloads;
+export const GAME_COMMAND_TYPES = [ "SUBMIT_ACTION","MOVE","ATTACK","USE_ABILITY","USE_ITEM","REACTION_CHOICE","END_TURN","REST","LEVEL_UP_CHOICE","OPEN_SCENE","CLOSE_SCENE","START_ENCOUNTER","END_ENCOUNTER","SET_PARTICIPANT_ZONE","CONFIGURE_CAMPAIGN","UPDATE_PLAYER_EXPERIENCE","JOIN_SESSION","LEAVE_SESSION","CREATE_BRANCH","SWITCH_BRANCH","RESOLVE_REACTION_TIMEOUT","ADVANCE_ENCOUNTER_SCHEDULER","APPLY_CONTENT_MIGRATION" ] as const;\nexport type GameCommandType = typeof GAME_COMMAND_TYPES[number];
 export type GameCommand = { readonly [K in GameCommandType]: CommandEnvelope<CommandPayloads[K]> & { readonly type: K } }[GameCommandType];
 export type PlayerGameCommand = Exclude<GameCommand, { readonly type: "RESOLVE_REACTION_TIMEOUT" | "ADVANCE_ENCOUNTER_SCHEDULER" | "APPLY_CONTENT_MIGRATION" }>;
 export function assertNeverCommand(value: never): never { throw new Error("Unhandled game command: " + String(value)); }
