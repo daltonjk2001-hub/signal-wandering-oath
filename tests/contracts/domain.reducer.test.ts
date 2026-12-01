@@ -63,7 +63,7 @@ function event(type: GameEvent["type"], sequence = 1): GameEvent {
 test("single-event reducer has an explicit handler for every closed event variant", () => {
   assert.equal(GAME_EVENT_TYPES.length, 44);
   for (const [index, type] of GAME_EVENT_TYPES.entries()) {
-    let current = initial();
+    let current = type === "PRONE_REMOVED" ? initial(true) : initial();
     let committed = event(type);
     if (type === "DEATH_SAVE_RESOLVED") {
       current = initial(true);
