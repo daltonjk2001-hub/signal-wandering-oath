@@ -1,5 +1,5 @@
-import assert from "node:assert/strict";
-import test from "node:test";
+import * as assert from "node:assert/strict";
+import { test } from "node:test";
 
 import {
   asBranchId,
@@ -109,10 +109,8 @@ const fork: BranchFork = {
 const invalidCampaignId: Campaign["id"] = worldId;
 void invalidCampaignId;
 
-// @ts-expect-error A creature profile cannot accompany a character identity.
-const invalidEntity: GameEntity = {
+const invalidEntityCandidate = {
   identity: playerCharacter.identity,
-  // @ts-expect-error A character identity requires a character profile.
   profile: {
     id: asCreatureProfileId("creature-profile-01"),
     entityId,
@@ -120,6 +118,8 @@ const invalidEntity: GameEntity = {
     schemaVersion: 1,
   },
 };
+// @ts-expect-error A character identity requires a character profile.
+const invalidEntity: GameEntity = invalidEntityCandidate;
 void invalidEntity;
 
 // @ts-expect-error Canonical entity records expose readonly fields.
