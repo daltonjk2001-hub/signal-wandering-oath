@@ -1,10 +1,10 @@
 # Phase 1 — Zero-HP and Defeat Lifecycle Contract
 
 **Document ID:** RPG-RULES-002  
-**Version:** 0.1.0  
-**Status:** Design proposal — owner review required  
+**Version:** 0.2.0  
+**Status:** Owner-approved design — official 2024 Basic Rules cross-check complete; implementation in progress  
 **Depends on:** `SEMANTIC_GAMEPLAY_PROJECTION.md`, `COMMAND_EVENT_CATALOGUE.md`, `DETERMINISTIC_REDUCERS.md`  
-**Rules reference:** `DnD_Master_Reference_Complete.pdf`, Part III, Section 15, page 15 (PDF page 54)  
+**Rules references:** `DnD_Master_Reference_Complete.pdf`, Part III, Section 15, PDF page 54; official D&D 2024 Basic Rules, “Playing the Game” (online rules reference)  
 **Scope:** Define the next semantic combat slice: zero-HP outcomes, unconsciousness, death saving throws, stabilization, and death. This is a design proposal, not an implementation.
 
 ## 1. Purpose
@@ -19,15 +19,15 @@ The project reference describes the 2024 baseline as follows:
 
 - Current HP cannot exceed maximum HP or fall below 0. Losing HP has no ordinary effect on a creature's capabilities until it reaches 0 HP.
 - A monster normally dies immediately when it reaches 0 HP. The DM may choose to treat an individual monster like a character instead.
-- A player character that reaches 0 HP without an instant-death outcome becomes Unconscious and makes Death Saving Throws at the start of its turns.
+- A character that reaches 0 HP without an instant-death outcome has the Unconscious condition and faces Death Saving Throws at the start of its turns.
 - Massive damage: if damage reduces a character to 0 HP and the remaining damage equals or exceeds that character's HP maximum, the character dies immediately.
 - Death Saving Throws: a d20 result of 10 or higher is one success; 9 or lower is one failure. A natural 1 causes two failures; a natural 20 restores 1 HP. Three successes make the character Stable; three failures kill the character.
 - Damage taken while at 0 HP causes one Death Saving Throw failure, or two failures if the damage is from a Critical Hit. Damage taken at 0 HP equal to or greater than the creature's HP maximum causes immediate death.
 - A Stable creature remains at 0 HP and Unconscious, no longer makes Death Saving Throws, and stops being Stable if it takes damage. If not healed, it regains 1 HP after 1d4 hours.
 - Healing that restores at least 1 HP to a creature at 0 HP ends the 0-HP unconscious state and resets death-save successes/failures. Temporary HP alone does not restore consciousness.
-- A melee attack that would reduce a creature to 0 HP may instead reduce it to 1 HP and make it Unconscious; this nonlethal option is not the general result of any damage effect.
+- When a melee attack would reduce a creature to 0 HP, the attacker can instead reduce it to 1 HP and give it the Unconscious condition. The creature then starts a Short Rest; the condition ends at the end of that rest, earlier if it regains any HP, or if someone uses an action to administer first aid with a successful DC 10 Wisdom (Medicine) check. This is distinct from being Stable.
 
-These statements are derived from the attached project reference. That reference is a paraphrased aid, not the official rulebook. Before treating exact edge cases as final rules, verify them against the applicable official 2024 rules text and errata, as required by the project charter.
+The attached project reference is a paraphrased aid. The core 2024 rules above were cross-checked against the official D&D 2024 Basic Rules, “Playing the Game.” The online Basic Rules are an official subset, not the full commercial rules corpus; any rules not covered there remain subject to the applicable official sourcebook and errata.
 
 ## 3. Design principles
 
@@ -54,6 +54,7 @@ type CombatantLifecycle =
       readonly deathSaveFailures: number;
     }
   | { readonly state: "stable" }
+  | { readonly state: "knocked-out"; readonly shortRestStartedAtEventId: EventId }
   | { readonly state: "dead"; readonly causeEventId: EventId };
 
 interface CombatantHealthState {
@@ -72,10 +73,12 @@ This is a proposal. The exact policy selection mechanism and whether NPCs use ch
 
 - `active` requires current HP greater than 0.
 - `unconscious` and `stable` require current HP equal to 0.
+- `knocked-out` requires current HP equal to 1 and is only created by an explicitly recorded qualifying melee attack; it is not the same as `stable`.
 - `dead` is terminal for this slice and requires a committed cause reference.
 - Death-save successes and failures are each in the range 0–2 while the creature remains in the unresolved death-save state.
 - A third success transitions to `stable`; a third failure transitions to `dead`. The stored counters should be capped or represented by the terminal state rather than retained as an invalid value of 3.
-- A stable creature remains at 0 HP and is unconscious; the first implementation may represent this through `state: "stable"` without duplicating a separate unconscious flag.
+- A stable creature remains at 0 HP and has the Unconscious condition; `state: "stable"` represents both facts without duplicating a separate flag.
+- A knocked-out creature has 1 HP and the Unconscious condition until its Short Rest ends or an allowed early-ending event occurs.
 - Receiving temporary HP at 0 HP does not change lifecycle state.
 - Healing that restores at least 1 current HP transitions the creature to `active` and resets death-save counters.
 - No ordinary damage/healing event may revive a `dead` combatant.
@@ -126,7 +129,7 @@ The event contract must make the critical-hit fact and the amount of damage take
 
 ### 5.5 Nonlethal melee outcome
 
-The rules engine must explicitly record that the qualifying attack was a melee attack and that the attacker selected the nonlethal option. The outcome is 1 HP plus Unconscious, not 0 HP plus death saves. This should not be represented as a generic `ENTITY_DEFEATED` state.
+The rules engine must explicitly record that the qualifying attack was a melee attack and that the attacker selected the nonlethal option. The outcome is 1 HP plus Unconscious until the end of a Short Rest, or until the creature regains HP or receives successful first aid as specified above. It is not a Stable state and must not be represented as a generic `ENTITY_DEFEATED` state.
 
 ## 6. Transition ordering and atomicity
 
@@ -145,6 +148,7 @@ Damage taken at 0 HP must not be confused with the damage instance that first re
 Unless separately specified and tested, this lifecycle slice does not implement:
 
 - Death and resurrection magic, revival, or effects that restore a dead creature.
+- Maximum HP reaching 0, which the official 2024 rules treat as instant death; it needs a separately typed maximum-HP-change event before this projection can enforce it.
 - Maximum HP reduced to 0 by an effect.
 - Exhaustive monster-specific exceptions to the normal monster-at-zero rule.
 - All instant-death spells, hazards, traps, massive damage variants, or special damage riders.
@@ -160,11 +164,18 @@ These are not silently approximated by the initial implementation.
 - [x] The project reference's zero-HP, death-save, stabilization, and nonlethal rules are summarized without reproducing sourcebook text.
 - [x] The design distinguishes player-character-style death saves from the normal monster-at-zero policy.
 - [x] The design separates rules resolution from deterministic event reduction.
-- [ ] Owner approves the lifecycle state and event vocabulary.
-- [ ] Official 2024 rules text and errata are checked for all selected mechanics.
+- [x] Owner approves the lifecycle state and event vocabulary.
+- [x] Core selected mechanics cross-checked against the official D&D 2024 Basic Rules. Commercial sourcebook-specific exceptions and errata remain to be checked when those mechanics are added.
 - [ ] Event schemas, runtime validation, reducers, and transition tests are implemented.
 - [ ] Exact final commit passes strict TypeScript checking and all contract tests.
 
 ## 9. Source and authority note
 
 This proposal is based on `DnD_Master_Reference_Complete.pdf`, Part III, Section 15, PDF page 54. The project charter explicitly states that official errata and sourcebook rules take precedence over this paraphrased reference. This document does not reproduce official sourcebook wording and does not claim that the paraphrased aid independently settles every edge case.
+
+
+## 10. Official 2024 rules cross-check
+
+The online D&D 2024 Basic Rules, “Playing the Game,” confirms the core mechanics summarized above: monster-at-zero default with DM exception, massive damage, Unconscious plus death saves, natural 1/20, damage while at 0 HP, stabilization, the nonlethal melee option, and temporary HP behavior. It also clarifies a material distinction from the initial paraphrased summary: the nonlethal melee option leaves the creature at **1 HP**, gives it Unconscious, and starts a Short Rest; it is not a 0-HP Stable outcome. The condition can end early through regained HP or successful first aid. The official online Basic Rules also specify instant death if maximum HP reaches 0.
+
+The implementation will model the core Basic Rules subset only. It will not infer unsupported sourcebook features or monster-specific exceptions.
