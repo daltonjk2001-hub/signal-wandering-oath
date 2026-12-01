@@ -1,4 +1,4 @@
-import type { GameEvent, GameEventType } from "./event";
+import { assertNeverEvent, type GameEvent, type GameEventType } from "./event";
 import type { CampaignProjection, CampaignRuntimeProjection } from "./projection";
 import { assertReducerEventEnvelope, ReducerError } from "./reducer-guards";
 
@@ -116,12 +116,8 @@ export function reduceEvent(state: CampaignProjection, event: GameEvent): Campai
       runtime = updateRuntime(runtime, "branchFacts", event);
       break;
 
-    default: {
-      const exhaustive: never = event;
-      throw new ReducerError("INVALID_TRANSITION", "No reducer exists for event discriminant", {
-        eventId: exhaustive.id,
-      });
-    }
+    default:
+      return assertNeverEvent(event);
   }
 
   const next: CampaignProjection = {
