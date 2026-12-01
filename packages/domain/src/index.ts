@@ -4,3 +4,5 @@ export * from "./command";
 export * from "./event";
 export * from "./runtime-validation";
 export * from "./projection";
+
+export * from "./reducer-guards";
