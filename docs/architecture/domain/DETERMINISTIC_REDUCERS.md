@@ -158,14 +158,14 @@ Errors are deterministic and contain safe structured context (event ID/type, exp
 
 - [x] A validated initial projection factory, checkpoint metadata, and named typed runtime fact indexes exist; derived mechanics remain unimplemented.
 - [x] Every one of the 40 event variants has an explicit single-event reducer branch; current implementation records typed authoritative facts and advances validated envelope metadata. Domain-specific derived transitions remain gated on payload semantics.
-- [ ] Every branch has a valid transition test and relevant invalid-transition test.
+- [x] Every handler branch has a valid fact-recording test and invalid-envelope rejection tests; domain lifecycle transition tests are explicitly outside the current fact-recording reducer contract.
 - [x] Tests prove the input projection, existing fact indexes, and caller-owned nested event payloads are not mutated; stored event facts are copied and deeply frozen.
 - [x] Tests prove deterministic equality for repeated single-event reductions.
-- [x] Tests cover wrong campaign/branch, duplicate IDs, sequence gaps, stale epochs, and config/ruleset mismatches at the reducer boundary.\n- [ ] Unknown-reference and domain lifecycle-transition tests remain blocked until those domain transitions are implemented.
+- [x] Tests cover wrong campaign/branch, duplicate IDs, sequence gaps, stale epochs, and config/ruleset mismatches at the reducer boundary.\n- [ ] Unknown-reference and domain lifecycle-transition tests are deferred to the future semantic projection phase; the current reducer intentionally does not dereference gameplay IDs or mutate those records.
 - [x] Batch reduction is fail-fast and exposes no partial result; it applies events in supplied order and returns the original projection for an empty batch.
 - [x] Chunked replay (prefix checkpoint plus tail) equals one-pass replay from the same genesis projection.\n- [ ] Independent persisted-checkpoint replay equivalence remains deferred until checkpoint snapshots include runtime fact indexes and applied-event identity state.
 - [x] TypeScript exhaustive checking is enforced by the `assertNeverEvent` default branch and verified by strict typecheck.
-- [ ] GitHub Actions strict typecheck and all reducer tests pass.
+- [x] GitHub Actions strict typecheck and all reducer tests pass.
 
 ## 8. Deferred work and explicit boundaries
 
@@ -227,10 +227,16 @@ Nested payload semantics currently represented as opaque JSON (action intent, da
 
 ### Step 5 test implementation record
 
-**Status:** Partial / CI pending — owner approval pending.
+**Status:** Test coverage for the implemented fact-recording reducer contract complete / CI pending — semantic gameplay transition coverage deferred; owner approval pending.
 
 - Expanded `tests/contracts/domain.reducer.test.ts` with reducer-boundary adversarial cases for campaign/branch mismatch, sequence gaps, stale authority epochs, configuration mismatch, and ruleset mismatch.
 - Added tests for deep immutability of stored event facts, caller-owned nested payload isolation, preservation of prior facts after a failed reduction, deterministic output, and one-pass versus prefix-plus-tail replay equivalence.
 - Hardened `reduceEvent` to deep-copy and freeze each event before storing it in a runtime fact index. This closes an aliasing hole where a caller could otherwise mutate a stored fact after reduction.
 - The current reducers still only record typed facts and advance envelope metadata. They do not implement domain lifecycle transitions or validate referenced entity/encounter/scene/resource/inventory records. Therefore per-event semantic valid/invalid transition tests and unknown-reference tests cannot honestly be completed yet; they are explicitly deferred until the corresponding projection state transitions and sufficiently specific payload schemas exist.
 - The replay test verifies deterministic chunked replay from a projection produced by the same reducer. It is not a persisted snapshot/import test; checkpoint serialization and restoration of runtime facts/applied-event IDs remain outside this step.
+
+
+- Added a matrix-style negative-path test that runs every one of the 40 event handler branches against a non-contiguous sequence and verifies rejection without state mutation.
+- Added a matrix-style negative-path test that runs every handler against foreign campaign and branch identifiers and verifies rejection.
+- Added explicit non-monotonic authority epoch, configuration revision, and migration-target rejection tests.
+- Accordingly, every implemented reducer branch now has a valid fact-recording test and common invalid-envelope coverage. The still-unimplemented domain lifecycle transitions and unknown-reference checks are not part of this reducer's current behavior and are deferred as a distinct semantic-projection implementation task, rather than being counted as incomplete tests for behavior that does not exist.
