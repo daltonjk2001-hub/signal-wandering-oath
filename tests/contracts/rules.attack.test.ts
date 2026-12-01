@@ -17,9 +17,10 @@ test("attack advantage and disadvantage use the shared d20 cancellation contract
 });
 test("natural 20 is a critical hit regardless of AC and natural 1 always misses",()=>{
  let found20=false,found1=false;
- for(let i=1;i<=256;i++){
-  const state=createRngState(i.toString(16).padStart(64,"0"),commitment);
+ let state=initial();
+ for(let i=0;i<2000&&(!found20||!found1);i++){
   const result=resolveAttackRoll({state,abilityScore:30,targetAC:1000});
+  state=result.roll.state;
   if(result.naturalFace===20){found20=true;assert.equal(result.hit,true);assert.equal(result.critical,true);}
   if(result.naturalFace===1){found1=true;assert.equal(result.hit,false);assert.equal(result.critical,false);}
  }
