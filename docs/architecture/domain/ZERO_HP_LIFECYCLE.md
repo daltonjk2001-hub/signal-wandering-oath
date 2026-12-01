@@ -95,7 +95,7 @@ The `DAMAGE_APPLIED` event carries the zero-HP result in the same atomic transit
 - `zeroHpReason`: `dies-at-zero` or `massive-damage`
 - the damage event itself is the cause reference; the combatant's configured `zeroHpPolicy` determines the expected result
 
-Both fields must be present together only when the damage event first reduces positive HP to 0. Keeping the outcome in `DAMAGE_APPLIED` avoids an externally observable intermediate projection with 0 HP but no lifecycle state.
+`zeroHpOutcome` is required only when the damage event first reduces positive HP to 0. `zeroHpReason` is required for a `dead` outcome and omitted for an `unconscious` outcome. Keeping the outcome in `DAMAGE_APPLIED` avoids an externally observable intermediate projection with 0 HP but no lifecycle state.
 
 ### 5.2 Death Saving Throw resolution
 
