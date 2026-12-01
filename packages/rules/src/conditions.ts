@@ -41,7 +41,7 @@ export function applyCondition(existing:readonly ConditionInstance[],incoming:Co
  const conflicts=new Set(definition.conflictsWithConditionIds??[]);
  const suppressors=[...new Set([...incoming.suppressedBy,...activeSuppressorIds])];
  const conflictSources=same.filter(c=>conflicts.has(c.conditionId)).map(c=>c.id);
- const shouldSuppress=definition.stackPolicy==="suppress"&&(suppressors.length>0||conflictSources.length>0);
+ const shouldSuppress=suppressors.length>0||(definition.stackPolicy==="suppress"&&conflictSources.length>0);
  const created=freezeCondition({...incoming,lifecycle:shouldSuppress?"suppressed":"active",suppressedBy:shouldSuppress?[...suppressors,...conflictSources]:[],sourceHistory:[...new Set([...(incoming.sourceHistory??[]),incoming.sourceId])]});
  if(definition.stackPolicy==="add"&&!definition.allowAdditiveMagnitude)throw new Error("add stacking requires explicit additive-magnitude permission");
  if(definition.stackPolicy==="replace"){
