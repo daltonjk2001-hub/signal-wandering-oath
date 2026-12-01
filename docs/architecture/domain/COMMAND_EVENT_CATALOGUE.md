@@ -1,8 +1,8 @@
 # Phase 0 — Command and Event Catalogue
 
 **Document ID:** RPG-COMMAND-EVENT-001  
-**Version:** 0.3.0  
-**Status:** Closed TypeScript contracts and payload validators implemented — CI verified; owner approval pending  
+**Version:** 0.4.0  
+**Status:** Initial closed contracts implemented — Phase 1 combat payload refinement in progress  
 **Scope:** Canonical command intents, event facts, command outcomes, ordering, and transaction rules. This document does not implement rules resolution or runtime schemas.
 
 ## 1. Purpose and authority
@@ -234,7 +234,7 @@ This catalogue intentionally does not define:
 - Complete action-intent grammar or natural-language parsing.
 - All spell, feature, item, class, monster, and condition-specific command variants.
 - Full character-sheet/stat-block event payloads.
-- Exact damage packet, healing, death-save, concentration, rest, progression, and condition algorithms.
+- Damage-type catalogue and mitigation algorithms, healing/death-save, concentration, rest, progression, and condition algorithms.
 - Full initiative, movement cost, range-band, cover, line-of-effect, AoE, and opportunity-attack calculations.
 - Full reaction trigger registry and simultaneous-choice policy.
 - Authentication protocol, invite credential storage, multiplayer membership authority, and authority lease implementation.
@@ -263,6 +263,6 @@ These are follow-on contracts or rules-engine work; they must not be silently in
 
 The initial catalogue is represented by `GameCommand` / `CommandPayloads` and `GameEvent` / `EventPayloads` in the domain package. The exported discriminant registries contain 23 commands and 40 events. `parseGameCommand` and `parseGameEvent` first validate the common envelope, then reject unknown discriminants, unexpected payload keys, missing required fields, invalid primitive/array shapes, and the catalogue's explicitly constrained enum and monotonicity cases. Optional payload fields are allow-listed per discriminant; a field optional on one variant is not accepted on another. The closed-contract test suite contains fixtures for all 23 command and 40 event variants and checks valid payload acceptance plus missing/unknown field rejection. A CI-discovered source-formatting defect (literal escaped newline sequences) was corrected in the command, event, and runtime-validation modules; the corrected implementation passed the full TypeScript contract workflow.
 
-The payload types intentionally use opaque JSON for catalogue fields whose detailed rules/content schema is deferred (for example action intent, condition instances, damage packets, and configuration maps). This closes the outer operation vocabulary and payload field shape; it does not claim to define all game-specific nested data semantics. Invite credentials are accepted only as command input and are not represented in any event payload.
+The payload types intentionally use opaque JSON for catalogue fields whose detailed rules/content schema is deferred (for example action intent, condition instances, and configuration maps). For the initial Phase 1 combat slice, damage packets are now typed as { damageType, amountAfterMitigation }; packet amounts must sum to totalAfterMitigation. HEALING_APPLIED records requested healing and actual HP gained only; temporary HP changes are not represented by that event. This closes the outer operation vocabulary and payload field shape; it does not claim to define all game-specific nested data semantics. Invite credentials are accepted only as command input and are not represented in any event payload.
 
 The event catalogue's reaction-window lifecycle is represented by `REACTION_WINDOW_OPENED` and `REACTION_WINDOW_CLOSED`. Command receipts remain outside the canonical event union. The broad legacy `CommandEnvelope` and `DomainEvent` interfaces remain transport-compatible scaffolds; trust boundaries must call the closed parsers to obtain `GameCommand` / `GameEvent`.
