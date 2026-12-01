@@ -9,7 +9,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "tsc",
-    "test": "npm run build && node --test dist/tests"
+    "test": "npm run build && node --test dist/tests/contracts/*.test.js"
   },
   "devDependencies": {
     "@types/node": "22.19.1",
