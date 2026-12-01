@@ -59,7 +59,7 @@ function event(type: GameEvent["type"], sequence = 1): GameEvent {
 }
 
 test("single-event reducer has an explicit handler for every closed event variant", () => {
-  assert.equal(GAME_EVENT_TYPES.length, 41);
+  assert.equal(GAME_EVENT_TYPES.length, 42);
   for (const [index, type] of GAME_EVENT_TYPES.entries()) {
     let current = initial();
     let committed = event(type);
@@ -73,14 +73,22 @@ test("single-event reducer has an explicit handler for every closed event varian
       const check = { ...event("CHECK_RESOLVED"), payload: { actorEntityId: "entity-a", targetEntityId: "entity-b", ability: "wisdom", dc: 10, total: 12, margin: 2, outcome: "success", rollId: "roll-medicine" } } as GameEvent;
       current = reduceEvent(current, check);
       committed = { ...committed, sequence: 2, payload: { entityId: "entity-b", sourceId: "entity-a", method: "medicine", resolutionEventId: check.id }, causedByEventIds: [check.id] } as GameEvent;
+    } else if (type === "ENTITY_FIRST_AID_APPLIED") {
+      const attack = { ...event("ATTACK_RESOLVED"), payload: { attackerId: "entity-a", targetId: "entity-b", abilityId: "ability-melee", attackType: "melee", hit: true, critical: false, attackTotal: 15, targetAC: 12, rollId: "attack-roll" } } as GameEvent;
+      current = reduceEvent(current, attack);
+      const damage = { ...event("DAMAGE_APPLIED", 2), payload: { sourceId: "entity-a", targetId: "entity-b", packets: [{ damageType: "bludgeoning", amountAfterMitigation: 8 }], totalAfterMitigation: 8, hpLost: 5, tempHpLost: 2, critical: false, zeroHpOutcome: "knocked-out", zeroHpReason: "nonlethal-melee", attackEventId: attack.id }, causedByEventIds: [attack.id] } as GameEvent;
+      current = reduceEvent(current, damage);
+      const check = { ...event("CHECK_RESOLVED", 3), payload: { actorEntityId: "entity-a", targetEntityId: "entity-b", ability: "wisdom", dc: 10, total: 12, margin: 2, outcome: "success", rollId: "first-aid-roll" } } as GameEvent;
+      current = reduceEvent(current, check);
+      committed = { ...committed, sequence: 4, payload: { entityId: "entity-b", sourceId: "entity-a", resolutionEventId: check.id }, causedByEventIds: [check.id] } as GameEvent;
     }
     const next = reduceEvent(current, committed);
     assert.equal(next.headSequence, committed.sequence, type);
     assert.equal(next.appliedEventIds[committed.id], true, type);
     assert.notEqual(next, current, type);
-    assert.equal(current.headSequence, type === "DEATH_SAVE_RESOLVED" || type === "ENTITY_STABILIZED" ? 1 : 0, type);
+    assert.equal(current.headSequence, type === "DEATH_SAVE_RESOLVED" || type === "ENTITY_STABILIZED" ? 1 : type === "ENTITY_FIRST_AID_APPLIED" ? 3 : 0, type);
     const slices = Object.entries(next.runtime).filter(([name]) => name !== "combatantHealth").map(([, slice]) => slice as Readonly<Record<string, unknown>>);
-    assert.equal(slices.reduce((sum, slice) => sum + Object.keys(slice).length, 0), type === "DEATH_SAVE_RESOLVED" || type === "ENTITY_STABILIZED" ? 2 : 1, type);
+    assert.equal(slices.reduce((sum, slice) => sum + Object.keys(slice).length, 0), type === "DEATH_SAVE_RESOLVED" || type === "ENTITY_STABILIZED" ? 2 : type === "ENTITY_FIRST_AID_APPLIED" ? 4 : 1, type);
     assert.equal(index >= 0, true);
   }
 });
@@ -555,4 +563,78 @@ test("death saves reject non-death-save rolls and stabilizing checks that are no
     causedByEventIds: [check.id],
   } as GameEvent;
   assert.throws(() => reduceEvent(withCheck, stabilize), /successful Wisdom check/);
+});
+
+
+function nonlethalKnockoutSequence(): { readonly state: CampaignProjection; readonly attack: GameEvent; readonly knockout: GameEvent } {
+  const base = initial();
+  const attack = {
+    ...event("ATTACK_RESOLVED"),
+    payload: { attackerId: "entity-a", targetId: "entity-b", abilityId: "ability-melee", attackType: "melee", hit: true, critical: false, attackTotal: 15, targetAC: 12, rollId: "attack-roll" },
+  } as GameEvent;
+  const withAttack = reduceEvent(base, attack);
+  const knockout = {
+    ...event("DAMAGE_APPLIED", 2),
+    payload: {
+      sourceId: "entity-a", targetId: "entity-b",
+      packets: [{ damageType: "bludgeoning", amountAfterMitigation: 8 }],
+      totalAfterMitigation: 8, hpLost: 5, tempHpLost: 2, critical: false,
+      zeroHpOutcome: "knocked-out", zeroHpReason: "nonlethal-melee", attackEventId: attack.id,
+    },
+    causedByEventIds: [attack.id],
+  } as GameEvent;
+  return { state: reduceEvent(withAttack, knockout), attack, knockout };
+}
+
+test("nonlethal melee knockout leaves 1 HP and starts a distinct Short Rest lifecycle", () => {
+  const { state, knockout } = nonlethalKnockoutSequence();
+  const health = state.runtime.combatantHealth["entity-b"]!;
+  assert.equal(health.currentHitPoints, 1);
+  assert.equal(health.temporaryHitPoints, 0);
+  assert.equal(health.lifecycle.state, "knocked-out");
+  if (health.lifecycle.state === "knocked-out") assert.equal(health.lifecycle.shortRestStartedAtEventId, knockout.id);
+});
+
+test("nonlethal knockout rejects ranged, missed, unrelated, and nonlethal metadata without a qualifying hit", () => {
+  const base = initial();
+  for (const attackType of ["ranged", "melee"] as const) {
+    const attack = { ...event("ATTACK_RESOLVED"), payload: { attackerId: "entity-a", targetId: "entity-b", abilityId: "ability", attackType, hit: attackType === "melee", critical: false, attackTotal: 15, targetAC: 12, rollId: "roll" } } as GameEvent;
+    const withAttack = reduceEvent(base, attack);
+    const knockout = { ...event("DAMAGE_APPLIED", 2), payload: { sourceId: "entity-a", targetId: "entity-b", packets: [{ damageType: "bludgeoning", amountAfterMitigation: 8 }], totalAfterMitigation: 8, hpLost: 5, tempHpLost: 2, critical: false, zeroHpOutcome: "knocked-out", zeroHpReason: "nonlethal-melee", attackEventId: attack.id }, causedByEventIds: [attack.id] } as GameEvent;
+    if (attackType === "ranged") assert.throws(() => reduceEvent(withAttack, knockout), /Nonlethal knockout requires/);
+    else assert.equal(reduceEvent(withAttack, knockout).runtime.combatantHealth["entity-b"]?.currentHitPoints, 1);
+  }
+  const noAttackRef = { ...event("DAMAGE_APPLIED"), payload: { ...event("DAMAGE_APPLIED").payload, zeroHpOutcome: "knocked-out", zeroHpReason: "nonlethal-melee" } } as GameEvent;
+  assert.throws(() => reduceEvent(base, noAttackRef), /Damage payload amounts/);
+});
+
+test("healing ends a nonlethal knockout early and first aid requires a successful DC 10 Wisdom check", () => {
+  const { state } = nonlethalKnockoutSequence();
+  const healing = { ...event("HEALING_APPLIED", 3), payload: { sourceId: "entity-a", targetId: "entity-b", requestedAmount: 2, hpGained: 2 } } as GameEvent;
+  const healed = reduceEvent(state, healing);
+  assert.equal(healed.runtime.combatantHealth["entity-b"]?.currentHitPoints, 3);
+  assert.equal(healed.runtime.combatantHealth["entity-b"]?.lifecycle.state, "active");
+
+  const knockedOut = nonlethalKnockoutSequence();
+  const check = { ...event("CHECK_RESOLVED", 3), payload: { actorEntityId: "entity-a", targetEntityId: "entity-b", ability: "wisdom", dc: 10, total: 10, margin: 0, outcome: "success", rollId: "medicine" } } as GameEvent;
+  const withCheck = reduceEvent(knockedOut.state, check);
+  const firstAid = { ...event("ENTITY_FIRST_AID_APPLIED", 4), payload: { entityId: "entity-b", sourceId: "entity-a", resolutionEventId: check.id }, causedByEventIds: [check.id] } as GameEvent;
+  const recovered = reduceEvent(withCheck, firstAid);
+  assert.equal(recovered.runtime.combatantHealth["entity-b"]?.currentHitPoints, 1);
+  assert.equal(recovered.runtime.combatantHealth["entity-b"]?.lifecycle.state, "active");
+
+  const failedCheck = { ...event("CHECK_RESOLVED", 3), payload: { actorEntityId: "entity-a", targetEntityId: "entity-b", ability: "wisdom", dc: 10, total: 9, margin: -1, outcome: "failure", rollId: "medicine-fail" } } as GameEvent;
+  const withFailedCheck = reduceEvent(knockedOut.state, failedCheck);
+  const invalidAid = { ...firstAid, id: asEventId("invalid-first-aid"), sequence: 4, payload: { entityId: "entity-b", sourceId: "entity-a", resolutionEventId: failedCheck.id }, causedByEventIds: [failedCheck.id] } as GameEvent;
+  assert.throws(() => reduceEvent(withFailedCheck, invalidAid), /First aid requires/);
+});
+
+test("only the associated completed Short Rest ends a nonlethal knockout", () => {
+  const { state, knockout } = nonlethalKnockoutSequence();
+  const wrongRest = { ...event("REST_COMPLETED", 3), payload: { entityId: "entity-b", restType: "short", elapsedMinutes: 60, recoveredResourceIds: [], startEventId: "unrelated-rest" }, causedByEventIds: ["unrelated-rest" as never] } as GameEvent;
+  assert.throws(() => reduceEvent(state, wrongRest), /associated Short Rest/);
+  const rest = { ...event("REST_COMPLETED", 3), payload: { entityId: "entity-b", restType: "short", elapsedMinutes: 60, recoveredResourceIds: [], startEventId: knockout.id }, causedByEventIds: [knockout.id] } as GameEvent;
+  const recovered = reduceEvent(state, rest);
+  assert.equal(recovered.runtime.combatantHealth["entity-b"]?.currentHitPoints, 1);
+  assert.equal(recovered.runtime.combatantHealth["entity-b"]?.lifecycle.state, "active");
 });
