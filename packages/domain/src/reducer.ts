@@ -9,6 +9,18 @@ function freezeMap<T>(value: Record<string, T>): Readonly<Record<string, T>> {
   return Object.freeze(value);
 }
 
+function deepFreezeCopy<T>(value: T): T {
+  if (value === null || typeof value !== "object") return value;
+  if (Array.isArray(value)) {
+    return Object.freeze(value.map((item) => deepFreezeCopy(item))) as T;
+  }
+  const copy: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
+  for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+    copy[key] = deepFreezeCopy(child);
+  }
+  return Object.freeze(copy) as T;
+}
+
 function appendFact<T extends GameEventType>(
   current: Readonly<Record<string, EventOf<T>>>,
   event: EventOf<T>,
@@ -18,7 +30,7 @@ function appendFact<T extends GameEventType>(
       eventId: event.id, eventType: event.type, expected: "unused event identity", actual: event.id,
     });
   }
-  return freezeMap({ ...current, [event.id]: event });
+  return freezeMap({ ...current, [event.id]: deepFreezeCopy(event) });
 }
 
 function updateRuntime<K extends keyof CampaignRuntimeProjection, T extends GameEventType>(
