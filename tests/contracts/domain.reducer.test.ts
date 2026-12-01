@@ -47,6 +47,8 @@ function event(type: GameEvent["type"], sequence = 1): GameEvent {
     payload = { entityId: "entity-b", rollEventId: "event-DICE_ROLLED", d20: 12 };
   } else if (type === "HEALING_APPLIED") {
     payload = { sourceId: "entity-a", targetId: "entity-b", requestedAmount: 5, hpGained: 4 };
+  } else if (type === "PRONE_APPLIED" || type === "PRONE_REMOVED") {
+    payload = { entityId: "entity-b", sourceId: "entity-a", reason: "test transition" };
   } else if (type === "CONTENT_MIGRATION_APPLIED") {
     rulesetVersion = "2025.1";
     payload = { migrationId: "migration-1", fromVersion: "2024.1", toVersion: "2025.1", affectedRecordIds: [] };
@@ -59,7 +61,7 @@ function event(type: GameEvent["type"], sequence = 1): GameEvent {
 }
 
 test("single-event reducer has an explicit handler for every closed event variant", () => {
-  assert.equal(GAME_EVENT_TYPES.length, 42);
+  assert.equal(GAME_EVENT_TYPES.length, 44);
   for (const [index, type] of GAME_EVENT_TYPES.entries()) {
     let current = initial();
     let committed = event(type);
@@ -637,4 +639,45 @@ test("only the associated completed Short Rest ends a nonlethal knockout", () =>
   const recovered = reduceEvent(state, rest);
   assert.equal(recovered.runtime.combatantHealth["entity-b"]?.currentHitPoints, 1);
   assert.equal(recovered.runtime.combatantHealth["entity-b"]?.lifecycle.state, "active");
+});
+
+
+test("Unconscious, Stable, and knocked-out lifecycle states enter Prone and healing recovery preserves it", () => {
+  const unconscious = reduceEvent(initial(), damageToZero("unconscious"));
+  assert.equal(unconscious.runtime.combatantPosture["entity-b"], "prone");
+  const healed = reduceEvent(unconscious, { ...event("HEALING_APPLIED", 2), payload: { sourceId: "entity-a", targetId: "entity-b", requestedAmount: 3, hpGained: 3 } } as GameEvent);
+  assert.equal(healed.runtime.combatantHealth["entity-b"]?.lifecycle.state, "active");
+  assert.equal(healed.runtime.combatantPosture["entity-b"], "prone");
+  const knocked = initial();
+  const attack = { ...event("ATTACK_RESOLVED"), payload: { attackerId: "entity-a", targetId: "entity-b", abilityId: "melee", attackType: "melee", hit: true, critical: false, attackTotal: 15, targetAC: 10, rollId: "roll" } } as GameEvent;
+  const withAttack = reduceEvent(knocked, attack);
+  const damage = { ...event("DAMAGE_APPLIED", 2), payload: { sourceId: "entity-a", targetId: "entity-b", packets: [{ damageType: "bludgeoning", amountAfterMitigation: 8 }], totalAfterMitigation: 8, hpLost: 5, tempHpLost: 2, critical: false, zeroHpOutcome: "knocked-out", zeroHpReason: "nonlethal-melee", attackEventId: attack.id }, causedByEventIds: [attack.id] } as GameEvent;
+  assert.equal(reduceEvent(withAttack, damage).runtime.combatantPosture["entity-b"], "prone");
+});
+
+test("Prone application and removal are explicit validated immutable transitions", () => {
+  const current = initial();
+  const applied = reduceEvent(current, event("PRONE_APPLIED"));
+  assert.equal(applied.runtime.combatantPosture["entity-b"], "prone");
+  assert.ok(Object.isFrozen(applied.runtime.combatantPosture));
+  assert.equal(current.runtime.combatantPosture["entity-b"], "standing");
+  assert.throws(() => reduceEvent(applied, { ...event("PRONE_APPLIED", 2), id: asEventId("duplicate-prone") } as GameEvent), /already Prone/);
+  const removed = reduceEvent(applied, { ...event("PRONE_REMOVED", 2), id: asEventId("remove-prone") } as GameEvent);
+  assert.equal(removed.runtime.combatantPosture["entity-b"], "standing");
+  assert.throws(() => reduceEvent(removed, { ...event("PRONE_REMOVED", 3), id: asEventId("remove-prone-again") } as GameEvent), /only be removed/);
+  const unknown = { ...event("PRONE_APPLIED"), payload: { entityId: "missing", sourceId: "entity-a", reason: "test" } } as GameEvent;
+  assert.throws(() => reduceEvent(current, unknown), /known source and target/);
+});
+
+test("Prone posture replay is deterministic and invalid batches are atomic", () => {
+  const current = initial();
+  const applied = event("PRONE_APPLIED", 1);
+  const removed = { ...event("PRONE_REMOVED", 2), id: asEventId("remove-prone-replay") } as GameEvent;
+  const replay = reduceEvents(current, [applied, removed]);
+  assert.deepEqual(reduceEvents(current, [applied, removed]), replay);
+  assert.equal(replay.runtime.combatantPosture["entity-b"], "standing");
+  const invalidRemoval = { ...event("PRONE_REMOVED", 2), id: asEventId("invalid-prone-removal") } as GameEvent;
+  assert.throws(() => reduceEvents(current, [applied, invalidRemoval]), /only be removed/);
+  assert.equal(current.headSequence, 0);
+  assert.equal(current.runtime.combatantPosture["entity-b"], "standing");
 });

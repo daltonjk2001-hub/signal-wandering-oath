@@ -237,3 +237,10 @@ This task establishes the typed rules contract and its lifecycle mapping. It doe
 ## 16. Unconscious effects contract verification
 
 The new contract has focused tests for all listed effects, immutability, and lifecycle mapping across unconscious, stable, knocked-out, active, and dead states. The exact final commit and CI run will be recorded after verification.
+
+
+## 17. Prone posture implementation checkpoint
+
+The semantic runtime projection stores canonical combatantPosture independently of hit points. A checkpoint combatant in the Unconscious, Stable, or knocked-out lifecycle begins Prone. Any committed health transition into one of those lifecycle states applies Prone in the same deterministic reduction. Healing, first aid, Short Rest recovery, and natural-20 Death Save recovery do not remove Prone.
+
+The typed PRONE_APPLIED and PRONE_REMOVED events provide explicit posture transitions. Both require known source and target entities and a non-empty reason. Duplicate Prone applications and removals when the entity is not Prone are rejected. Posture updates are immutable and participate in ordered replay and batch atomicity. Standing movement cost and the full movement action economy remain deferred.

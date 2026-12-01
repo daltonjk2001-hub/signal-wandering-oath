@@ -1,5 +1,5 @@
 import { assertNeverEvent, type GameEvent, type GameEventType } from "./event";
-import type { CampaignProjection, CampaignRuntimeProjection, CombatantHealthState } from "./projection";
+import type { CampaignProjection, CampaignRuntimeProjection, CombatantHealthState, CombatantLifecycle } from "./projection";
 import { assertReducerEventEnvelope, ReducerError } from "./reducer-guards";
 
 type EventOf<T extends GameEventType> = Extract<GameEvent, { readonly type: T }>;
@@ -44,6 +44,25 @@ function updateRuntime<K extends keyof CampaignRuntimeProjection, T extends Game
     slice as EventMap<T>, event as EventOf<T>,
   );
   return Object.freeze(next);
+}
+
+function postureAfterLifecycle(runtime: CampaignRuntimeProjection, entityId: string, lifecycle: CombatantLifecycle): Readonly<Record<string, "standing" | "prone">> {
+  const entersUnconscious = lifecycle.state === "unconscious" || lifecycle.state === "stable" || lifecycle.state === "knocked-out";
+  if (!entersUnconscious || runtime.combatantPosture[entityId] === "prone") return runtime.combatantPosture;
+  return freezeMap({ ...runtime.combatantPosture, [entityId]: "prone" as const });
+}
+
+function reduceProneEvent(state: CampaignProjection, runtime: CampaignRuntimeProjection, event: Extract<GameEvent, { readonly type: "PRONE_APPLIED" | "PRONE_REMOVED" }>): CampaignRuntimeProjection {
+  const { entityId, sourceId, reason } = event.payload;
+  const context = { eventId: event.id, eventType: event.type, campaignId: event.campaignId, branchId: event.branchId };
+  if (state.entities[entityId] === undefined || state.entities[sourceId] === undefined || runtime.combatantPosture[entityId] === undefined) throw new ReducerError("UNKNOWN_REFERENCE", "Posture transition requires known source and target entities", { ...context });
+  const prior = runtime.combatantPosture[entityId];
+  if (event.type === "PRONE_APPLIED") {
+    if (prior === "prone") throw new ReducerError("INVALID_TRANSITION", "Prone cannot be applied to a combatant already Prone", { ...context, actual: prior });
+    return Object.freeze({ ...runtime, combatantPosture: freezeMap({ ...runtime.combatantPosture, [entityId]: "prone" as const }), encounterFacts: appendFact(runtime.encounterFacts, event) });
+  }
+  if (prior !== "prone") throw new ReducerError("INVALID_TRANSITION", "Prone can only be removed from a combatant that is Prone", { ...context, actual: prior });
+  return Object.freeze({ ...runtime, combatantPosture: freezeMap({ ...runtime.combatantPosture, [entityId]: "standing" as const }), encounterFacts: appendFact(runtime.encounterFacts, event) });
 }
 
 function reduceCombatHealthEvent(
@@ -165,7 +184,8 @@ function reduceCombatHealthEvent(
 
   const combatFacts = appendFact(runtime.combatFacts, event);
   const combatantHealth = freezeMap({ ...runtime.combatantHealth, [targetId]: nextHealth });
-  return Object.freeze({ ...runtime, combatFacts, combatantHealth });
+  const combatantPosture = postureAfterLifecycle(runtime, targetId, nextHealth.lifecycle);
+  return Object.freeze({ ...runtime, combatFacts, combatantHealth, combatantPosture });
 }
 
 function reduceFirstAidEvent(
@@ -272,7 +292,8 @@ function reduceDeathSaveEvent(
     ...runtime.combatantHealth,
     [entityId]: Object.freeze({ ...prior, currentHitPoints, lifecycle }),
   });
-  return Object.freeze({ ...runtime, combatFacts, combatantHealth });
+  const combatantPosture = postureAfterLifecycle(runtime, entityId, lifecycle);
+  return Object.freeze({ ...runtime, combatFacts, combatantHealth, combatantPosture });
 }
 
 function reduceStabilizedEvent(
@@ -345,6 +366,11 @@ export function reduceEvent(state: CampaignProjection, event: GameEvent): Campai
 
     case "REST_COMPLETED":
       runtime = reduceRestCompletionEvent(runtime, event);
+      break;
+
+    case "PRONE_APPLIED":
+    case "PRONE_REMOVED":
+      runtime = reduceProneEvent(state, runtime, event);
       break;
 
     case "ENTITY_MOVED":

@@ -45,6 +45,8 @@ export type CombatantLifecycle =
   | { readonly state: "knocked-out"; readonly shortRestStartedAtEventId: EventId }
   | { readonly state: "dead"; readonly causeEventId: EventId };
 
+export type CombatantPosture = "standing" | "prone";
+
 export interface CombatantHealthState {
   readonly entityId: EntityId;
   readonly maximumHitPoints: number;
@@ -60,6 +62,7 @@ export interface CampaignRuntimeProjection {
   readonly resolutionFacts: EventIndex<ResolutionEvent["type"]>;
   readonly combatFacts: EventIndex<CombatEvent["type"]>;
   readonly combatantHealth: Readonly<Record<string, CombatantHealthState>>;
+  readonly combatantPosture: Readonly<Record<string, CombatantPosture>>;
   readonly resourceFacts: EventIndex<ResourceEvent["type"]>;
   readonly encounterFacts: EventIndex<EncounterEvent["type"]>;
   readonly inventoryFacts: EventIndex<InventoryEvent["type"]>;
@@ -151,11 +154,12 @@ function deepFreezeCopy<T>(value: T): T {
   return Object.freeze(copy) as T;
 }
 
-function emptyRuntime(combatantHealth: Readonly<Record<string, CombatantHealthState>>): CampaignRuntimeProjection {
+function emptyRuntime(combatantHealth: Readonly<Record<string, CombatantHealthState>>, combatantPosture: Readonly<Record<string, CombatantPosture>>): CampaignRuntimeProjection {
   return Object.freeze({
     resolutionFacts: Object.freeze(Object.create(null)),
     combatFacts: Object.freeze(Object.create(null)),
     combatantHealth,
+    combatantPosture,
     resourceFacts: Object.freeze(Object.create(null)),
     encounterFacts: Object.freeze(Object.create(null)),
     inventoryFacts: Object.freeze(Object.create(null)),
@@ -302,6 +306,12 @@ export function createInitialCampaignProjection(seed: CampaignProjectionSeed): C
     healthIndex[baseline.entityId] = deepFreezeCopy({ ...baseline });
   }
 
+  const postureIndex: Record<string, CombatantPosture> = Object.create(null) as Record<string, CombatantPosture>;
+  for (const entity of entities) postureIndex[entity.identity.id] = "standing";
+  for (const [entityId, health] of Object.entries(healthIndex)) {
+    if (health.lifecycle.state === "unconscious" || health.lifecycle.state === "stable" || health.lifecycle.state === "knocked-out") postureIndex[entityId] = "prone";
+  }
+
   const frozenEntities: Record<string, GameEntity> = Object.create(null) as Record<string, GameEntity>;
   for (const entity of entities) frozenEntities[entity.identity.id] = deepFreezeCopy(entity);
 
@@ -322,7 +332,7 @@ export function createInitialCampaignProjection(seed: CampaignProjectionSeed): C
     encounters: deepFreezeCopy(encounterIndex),
     entities: deepFreezeCopy(frozenEntities),
     branches: deepFreezeCopy(branchIndex),
-    runtime: emptyRuntime(deepFreezeCopy(healthIndex)),
+    runtime: emptyRuntime(deepFreezeCopy(healthIndex), deepFreezeCopy(postureIndex)),
   };
   return Object.freeze(projection);
 }

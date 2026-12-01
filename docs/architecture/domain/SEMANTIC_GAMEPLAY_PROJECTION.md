@@ -219,3 +219,10 @@ The domain package now exposes an immutable 2024 Unconscious condition effect de
 The lifecycle adapter maps the existing `unconscious`, `stable`, and `knocked-out` states to this effect descriptor. It does not infer condition state from entity identity or narrative.
 
 This is a typed condition contract, not a complete condition engine or end-to-end gameplay integration. Inventory drops, persistent Prone posture, concentration-record mutation, and actual attack/save/initiative resolution remain deferred until their owning semantic projections and rules pipeline are implemented.
+
+
+## 17. Canonical Prone posture slice
+
+The runtime projection maintains an immutable posture index (standing or prone) for campaign entities. Checkpoint construction initializes posture to Standing, except combatants whose checkpoint health lifecycle is Unconscious, Stable, or knocked-out; those begin Prone. A committed health transition into any of those lifecycle states also enters Prone in the same reducer transition. Recovery through healing, first aid, Short Rest completion, or a natural-20 Death Save does not automatically stand the combatant up.
+
+PRONE_APPLIED and PRONE_REMOVED are typed committed events. Both validate source and target references and a non-empty reason. Applying Prone to an already Prone entity and removing it from a non-Prone entity are rejected. Removing Prone is an explicit state transition; it is not inferred from ending Unconscious. Posture is immutable and replayed from the event ledger. This slice does not calculate the movement cost to stand, movement availability, or other Prone effects.

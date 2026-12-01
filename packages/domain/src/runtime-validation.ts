@@ -209,6 +209,7 @@ const EVENT_SCHEMAS: Readonly<Record<GameEventType, PayloadSchema>> = {
   AUTHORITY_EPOCH_CHANGED:{previousEpoch:"number",newEpoch:"number",checkpointSequence:"number",newAuthorityId:"id"},
   REACTION_WINDOW_OPENED:{windowId:"id",triggerEventId:"id",eligibleCandidateIds:"ids",deadline:"string",resolutionPolicy:"string"},
   REACTION_WINDOW_CLOSED:{windowId:"id",resolutionOrder:"ids",declinedCandidateIds:"ids",timedOutCandidateIds:"ids"},
+  PRONE_APPLIED:{entityId:"id",sourceId:"id",reason:"string"}, PRONE_REMOVED:{entityId:"id",sourceId:"id",reason:"string"},
 };
 function validatePayload(value: unknown, path: string, schema: PayloadSchema, optionalFields: readonly string[] = [], refinements?: (o: RecordValue) => void): void {
   const o=record(value,path,Object.keys(schema),optionalFields);
@@ -273,6 +274,7 @@ export function parseGameEvent(value: unknown): GameEvent {
       if((p.hpGained as number)>(p.requestedAmount as number)) fail("$.payload.hpGained","Cannot exceed requested healing","INVARIANT_VIOLATION");
     }
     if(type==="DEATH_SAVE_RESOLVED") integer(p.d20,"$.payload.d20",1,20);
+    if(type==="PRONE_APPLIED" || type==="PRONE_REMOVED") { if((p.reason as string).trim().length===0) fail("$.payload.reason","Must be a non-empty reason"); }
     if(type==="REST_COMPLETED") { oneOf(p.restType,"$.payload.restType",["short","long"] as const); integer(p.elapsedMinutes,"$.payload.elapsedMinutes",1); if(p.restType==="short" && (p.elapsedMinutes as number)<60) fail("$.payload.elapsedMinutes","A completed Short Rest requires at least 60 minutes","INVARIANT_VIOLATION"); }
     if(type==="ATTACK_RESOLVED") { oneOf(p.attackType,"$.payload.attackType",["melee","ranged"] as const); bool(p.hit,"$.payload.hit"); bool(p.critical,"$.payload.critical"); }
     if(type==="DICE_ROLLED") { array(p.faces,"$.payload.faces",(x,q)=>integer(x,q,1)); }
