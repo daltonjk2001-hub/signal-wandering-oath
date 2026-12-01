@@ -11,7 +11,7 @@ After all packet mitigation, temporary HP absorbs damage before current HP. Curr
 Healing is a positive capped operation and cannot exceed maximum HP. Temporary HP grants replace the current amount only when the new grant is larger; they do not stack.
 
 ## Boundaries
-The module does not determine whether an attack hit, select damage from weapon/spell content, mutate campaign state, schedule concentration checks/reactions, or decide zero-HP lifecycle outcomes. Those remain authoritative event/reducer responsibilities. Damage type strings are validated as non-empty identifiers; a versioned registry is still needed before content-pack extension is enabled.
+The module does not determine whether an attack hit, select damage from weapon/spell content, mutate campaign state, schedule concentration checks/reactions, or decide zero-HP lifecycle outcomes. Those remain authoritative event/reducer responsibilities. Damage types use a core registry (bludgeoning, piercing, slashing, fire, cold, lightning, thunder, acid, poison, necrotic, radiant, psychic, force). Custom types require an explicit ruleset-versioned registry extension. Mitigation source IDs and reduction order are retained in each packet result.
 
 ## Tests
 Tests cover critical dice versus fixed modifiers, immunity, resistance/vulnerability cancellation, stable reductions, temporary HP, concentration DC, healing caps, replacement temporary HP, and invalid inputs.
