@@ -2,7 +2,7 @@
 
 **Document ID:** RPG-COMMAND-EVENT-001  
 **Version:** 0.4.0  
-**Status:** Initial closed contracts implemented — Phase 1 combat payload refinement in progress  
+**Status:** Initial closed contracts implemented — Phase 1 combat health payloads refined and CI-verified  
 **Scope:** Canonical command intents, event facts, command outcomes, ordering, and transaction rules. This document does not implement rules resolution or runtime schemas.
 
 ## 1. Purpose and authority
@@ -266,3 +266,8 @@ The initial catalogue is represented by `GameCommand` / `CommandPayloads` and `G
 The payload types intentionally use opaque JSON for catalogue fields whose detailed rules/content schema is deferred (for example action intent, condition instances, and configuration maps). For the initial Phase 1 combat slice, damage packets are now typed as { damageType, amountAfterMitigation }; packet amounts must sum to totalAfterMitigation. HEALING_APPLIED records requested healing and actual HP gained only; temporary HP changes are not represented by that event. This closes the outer operation vocabulary and payload field shape; it does not claim to define all game-specific nested data semantics. Invite credentials are accepted only as command input and are not represented in any event payload.
 
 The event catalogue's reaction-window lifecycle is represented by `REACTION_WINDOW_OPENED` and `REACTION_WINDOW_CLOSED`. Command receipts remain outside the canonical event union. The broad legacy `CommandEnvelope` and `DomainEvent` interfaces remain transport-compatible scaffolds; trust boundaries must call the closed parsers to obtain `GameCommand` / `GameEvent`.
+
+
+## 11. Phase 1 combat payload refinement
+
+The Phase 1 health slice replaces the earlier opaque damage packet payload with typed packet entries (`damageType`, `amountAfterMitigation`). Runtime validation enforces non-negative safe-integer packet values, packet-total agreement, and bounded actual healing. `HEALING_APPLIED` no longer carries the ambiguous `tempHpChanged` field. These contracts and the semantic health reducer passed the strict TypeScript and contract-test workflow on commit `0ebe3972900db5c0ab0e7c44fe4e4da02cc4006b` (run #46692768048).
