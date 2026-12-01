@@ -676,8 +676,8 @@ test("Prone posture replay is deterministic and invalid batches are atomic", () 
   const replay = reduceEvents(current, [applied, removed]);
   assert.deepEqual(reduceEvents(current, [applied, removed]), replay);
   assert.equal(replay.runtime.combatantPosture["entity-b"], "standing");
-  const invalidRemoval = { ...event("PRONE_REMOVED", 2), id: asEventId("invalid-prone-removal") } as GameEvent;
-  assert.throws(() => reduceEvents(current, [applied, invalidRemoval]), /only be removed/);
+  const duplicateApply = { ...event("PRONE_APPLIED", 2), id: asEventId("duplicate-prone-replay") } as GameEvent;
+  assert.throws(() => reduceEvents(current, [applied, duplicateApply]), /already Prone/);
   assert.equal(current.headSequence, 0);
   assert.equal(current.runtime.combatantPosture["entity-b"], "standing");
 });
