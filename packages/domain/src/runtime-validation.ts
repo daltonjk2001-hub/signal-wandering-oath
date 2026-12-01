@@ -179,9 +179,9 @@ const EVENT_SCHEMAS: Readonly<Record<GameEventType, PayloadSchema>> = {
   CHECK_RESOLVED:{actorEntityId:"id",ability:"string",skillId:"id",dc:"number",total:"number",margin:"number",outcome:"string",rollId:"id"},
   CONTEST_RESOLVED:{initiatorId:"id",defenderId:"id",totals:"json",winnerId:"id",rollIds:"ids"},
   ATTACK_RESOLVED:{attackerId:"id",targetId:"id",abilityId:"id",hit:"boolean",critical:"boolean",attackTotal:"number",targetAC:"number",rollId:"id"},
-  DAMAGE_APPLIED:{sourceId:"id",targetId:"id",packets:"damagePackets",totalAfterMitigation:"number",hpLost:"number",tempHpLost:"number"},
+  DAMAGE_APPLIED:{sourceId:"id",targetId:"id",packets:"damagePackets",totalAfterMitigation:"number",hpLost:"number",tempHpLost:"number",critical:"boolean",zeroHpOutcome:"string",zeroHpReason:"string"},
   HEALING_APPLIED:{sourceId:"id",targetId:"id",requestedAmount:"number",hpGained:"number"},
-  ENTITY_DEFEATED:{entityId:"id",causeEventId:"id",defeatedState:"json"}, ENTITY_STABILIZED:{entityId:"id",sourceId:"id",method:"string"},
+  ENTITY_DEFEATED:{entityId:"id",causeEventId:"id",defeatedState:"json"}, ENTITY_STABILIZED:{entityId:"id",sourceId:"id",method:"string",resolutionEventId:"id"}, DEATH_SAVE_RESOLVED:{entityId:"id",rollEventId:"id",d20:"number"},
   RESOURCE_SPENT:{entityId:"id",resourceId:"id",amount:"number",remaining:"number"},
   RESOURCE_RESTORED:{entityId:"id",resourceId:"id",amount:"number",remaining:"number",reason:"string"},
   ENTITY_MOVED:{encounterId:"id",entityId:"id",fromZoneId:"id",toZoneId:"id",traversedZoneIds:"ids"},
@@ -250,12 +250,16 @@ export function parseGameEvent(value: unknown): GameEvent {
   const o=value as RecordValue;
   if(typeof o.type!=="string" || !Object.prototype.hasOwnProperty.call(EVENT_SCHEMAS,o.type)) fail("$.type","Unknown event type","UNKNOWN_EVENT");
   const type=o.type as GameEventType;
-  const optionalFields: Partial<Record<GameEventType, readonly string[]>> = { CHECK_RESOLVED:["skillId"], CONCENTRATION_BROKEN:["causeEventId"] };
+  const optionalFields: Partial<Record<GameEventType, readonly string[]>> = { CHECK_RESOLVED:["skillId"], CONCENTRATION_BROKEN:["causeEventId"], DAMAGE_APPLIED:["zeroHpOutcome","zeroHpReason"] };
   validatePayload(o.payload,"$.GameEvent.payload",EVENT_SCHEMAS[type],optionalFields[type] ?? [],(p)=>{
     if(type==="DAMAGE_APPLIED") {
       integer(p.totalAfterMitigation,"$.payload.totalAfterMitigation");
       integer(p.hpLost,"$.payload.hpLost");
       integer(p.tempHpLost,"$.payload.tempHpLost");
+      bool(p.critical,"$.payload.critical");
+      if(p.zeroHpOutcome!==undefined) oneOf(p.zeroHpOutcome,"$.payload.zeroHpOutcome",["unconscious","dead"] as const);
+      if(p.zeroHpReason!==undefined) oneOf(p.zeroHpReason,"$.payload.zeroHpReason",["dies-at-zero","massive-damage"] as const);
+      if((p.zeroHpOutcome===undefined)!==(p.zeroHpReason===undefined)) fail("$.payload.zeroHpReason","Zero-HP outcome and reason must be supplied together","INVARIANT_VIOLATION");
       const packetTotal=(p.packets as RecordValue[]).reduce((sum,packet)=>sum+(packet.amountAfterMitigation as number),0);
       if(packetTotal!==p.totalAfterMitigation) fail("$.payload.totalAfterMitigation","Must equal the sum of packet amounts after mitigation","INVARIANT_VIOLATION");
     }
@@ -264,6 +268,7 @@ export function parseGameEvent(value: unknown): GameEvent {
       integer(p.hpGained,"$.payload.hpGained");
       if((p.hpGained as number)>(p.requestedAmount as number)) fail("$.payload.hpGained","Cannot exceed requested healing","INVARIANT_VIOLATION");
     }
+    if(type==="DEATH_SAVE_RESOLVED") integer(p.d20,"$.payload.d20",1,20);
     if(type==="REST_COMPLETED") oneOf(p.restType,"$.payload.restType",["short","long"] as const);
     if(type==="ATTACK_RESOLVED") { bool(p.hit,"$.payload.hit"); bool(p.critical,"$.payload.critical"); }
     if(type==="DICE_ROLLED") { array(p.faces,"$.payload.faces",(x,q)=>integer(x,q,1)); }
