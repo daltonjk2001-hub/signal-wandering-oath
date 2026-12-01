@@ -52,7 +52,7 @@ export function planMovement(input:MovementInput):MovementPlan {
 export function commitMovement(plan:MovementPlan,movementAvailable:number,resolutions:readonly MovementInterruptResolution[]=[]):MovementCommitResult {
  int(movementAvailable,"movementAvailable");if(plan.movementCost>movementAvailable)throw new Error("Movement budget changed before commit");
  const required=new Set(plan.opportunityAttackCandidates);
- if(resolutions.some(r=>!required.has(r.entityId))||new Set(resolutions.map(r=>r.entityId)).size!==resolutions.length)throw new Error("Interrupt resolutions do not match planned candidates");
+ if(resolutions.some(r=>!required.has(r.entityId))||new Set(resolutions.map(r=>r.entityId)).size!==resolutions.length||resolutions.length!==required.size)throw new Error("Interrupt resolutions must exactly match all planned candidates");
  const cancelled=resolutions.some(r=>r.incapacitatedMover||r.restrainedMover);
  return Object.freeze({moved:!cancelled,finalZoneId:cancelled?plan.fromZoneId:plan.toZoneId,remainingMovement:cancelled?movementAvailable:movementAvailable-plan.movementCost,cancelledByInterrupt:cancelled});
 }
