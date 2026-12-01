@@ -42,8 +42,7 @@ export type CombatantLifecycle =
   | { readonly state: "active" }
   | { readonly state: "unconscious"; readonly deathSaveSuccesses: number; readonly deathSaveFailures: number }
   | { readonly state: "stable" }
-  | { readonly state: "dead"; readonly causeEventId: EventId }
-  | { readonly state: "knocked-out"; readonly shortRestStartedAtEventId: EventId };
+  | { readonly state: "dead"; readonly causeEventId: EventId };
 
 export interface CombatantHealthState {
   readonly entityId: EntityId;
@@ -293,8 +292,6 @@ export function createInitialCampaignProjection(seed: CampaignProjectionSeed): C
       invariant(baseline.currentHitPoints === 0, "stable combatant must have 0 HP: " + baseline.entityId);
     } else if (lifecycle.state === "dead") {
       invariant(lifecycle.causeEventId.length > 0, "dead combatant requires a cause event: " + baseline.entityId);
-    } else if (lifecycle.state === "knocked-out") {
-      invariant(baseline.currentHitPoints === 1, "knocked-out combatant must have 1 HP: " + baseline.entityId);
     } else {
       invariant(false, "unknown combat lifecycle state: " + baseline.entityId);
     }
