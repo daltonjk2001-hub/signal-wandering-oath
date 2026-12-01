@@ -176,7 +176,7 @@ Nested payload semantics currently represented as opaque JSON (action intent, da
 ## 9. Implementation sequence
 
 1. Finalize the runtime projection types and immutable initial-state factory.
-2. Implement common event-envelope guards and typed reducer errors.
+2. [x] Implement common event-envelope guards and typed reducer errors.
 3. Implement the exhaustive single-event reducer switch with explicit handlers.
 4. Implement atomic ordered batch reduction.
 5. Add per-event transition, adversarial, immutability, and replay-equivalence tests.
@@ -191,3 +191,14 @@ Nested payload semantics currently represented as opaque JSON (action intent, da
 - The factory re-parses supplied canonical records, validates campaign relationships and aggregate indexes, checks the selected branch/checkpoint, creates empty named runtime fact indexes, and returns a copied, deeply frozen projection.
 - `tests/contracts/domain.projection.test.ts` covers checkpoint handling, empty runtime slices, deep immutability/copy isolation, duplicate IDs, and index/checkpoint rejection.
 - This step does not implement event reducers or infer balances from opaque event payloads.
+
+
+### Step 2 implementation record
+
+**Status:** Implemented / CI pending — owner approval pending.
+
+- `packages/domain/src/reducer-guards.ts` defines stable `ReducerErrorCode`, immutable safe error context, `ReducerError`, and pure `assertReducerEventEnvelope`.
+- Common guards validate campaign, branch, contiguous sequence, duplicate applied-event identity, authority epoch, configuration revision, and ruleset version. Authority, configuration, and content-migration events receive explicit transition checks rather than bypassing validation.
+- `CampaignProjection.appliedEventIds` provides the event-identity index required by duplicate detection; the initial-state factory initializes it empty.
+- `tests/contracts/domain.reducer-guards.test.ts` covers accepted envelopes and each guard/transition failure.
+- These guards are a pre-dispatch contract only. They do not apply events, advance projection metadata, or implement reducers.
