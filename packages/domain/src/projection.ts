@@ -47,6 +47,8 @@ export interface CampaignRuntimeProjection {
   readonly sessionFacts: EventIndex<SessionEvent["type"]>;
   readonly configurationFacts: EventIndex<ConfigurationEvent["type"]>;
   readonly authorityFacts: EventIndex<AuthorityEvent["type"]>;
+  readonly sceneFacts: EventIndex<"SCENE_OPENED" | "SCENE_CLOSED">;
+  readonly branchFacts: EventIndex<"BRANCH_CREATED">;
 }
 
 export interface ProjectionCheckpoint {
@@ -138,6 +140,8 @@ function emptyRuntime(): CampaignRuntimeProjection {
     sessionFacts: Object.freeze(Object.create(null)),
     configurationFacts: Object.freeze(Object.create(null)),
     authorityFacts: Object.freeze(Object.create(null)),
+    sceneFacts: Object.freeze(Object.create(null)),
+    branchFacts: Object.freeze(Object.create(null)),
   });
 }
 
