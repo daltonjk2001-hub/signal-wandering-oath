@@ -88,13 +88,15 @@ const events: Record<string, Record<string, unknown>> = {
   AUTHORITY_EPOCH_CHANGED: { previousEpoch: 1, newEpoch: 2, checkpointSequence: 0, newAuthorityId: "authority-2" },
   REACTION_WINDOW_OPENED: { windowId: "window-1", triggerEventId: "event-trigger", eligibleCandidateIds: ["entity-a"], deadline: at, resolutionPolicy: "first-valid" },
   REACTION_WINDOW_CLOSED: { windowId: "window-1", resolutionOrder: ["entity-a"], declinedCandidateIds: [], timedOutCandidateIds: [] },
+  PRONE_APPLIED: { entityId: "entity-b", sourceId: "entity-a", reason: "condition effect" },
+  PRONE_REMOVED: { entityId: "entity-b", sourceId: "entity-a", reason: "stood up" },
 };
 
 test("fixture coverage exactly matches the closed command and event unions", () => {
   assert.deepEqual(Object.keys(commands).sort(), [...GAME_COMMAND_TYPES].sort());
   assert.deepEqual(Object.keys(events).sort(), [...GAME_EVENT_TYPES].sort());
   assert.equal(GAME_COMMAND_TYPES.length, 23);
-  assert.equal(GAME_EVENT_TYPES.length, 42);
+  assert.equal(GAME_EVENT_TYPES.length, 44);
 });
 
 test("every command variant accepts its valid payload and rejects missing/unknown fields", () => {
