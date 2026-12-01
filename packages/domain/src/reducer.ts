@@ -66,7 +66,7 @@ function reduceCombatHealthEvent(
 
   let nextHealth: CombatantHealthState;
   if (event.type === "DAMAGE_APPLIED") {
-    const { packets, totalAfterMitigation, hpLost, tempHpLost, critical, zeroHpOutcome, zeroHpReason } = event.payload;
+    const { packets, totalAfterMitigation, hpLost, tempHpLost, critical, zeroHpOutcome, zeroHpReason, attackEventId } = event.payload;
     const packetTotal = packets.reduce((sum, packet) => sum + packet.amountAfterMitigation, 0);
     const numericValues = [totalAfterMitigation, hpLost, tempHpLost, ...packets.map((packet) => packet.amountAfterMitigation)];
     if (numericValues.some((value) => !Number.isSafeInteger(value) || value < 0) ||
@@ -75,7 +75,7 @@ function reduceCombatHealthEvent(
     }
     const expectedTempHpLost = Math.min(prior.temporaryHitPoints, totalAfterMitigation);
     const remainingDamage = totalAfterMitigation - expectedTempHpLost;
-    const expectedHpLost = Math.min(prior.currentHitPoints, remainingDamage);
+    const expectedHpLost = zeroHpOutcome === "knocked-out" ? Math.max(0, prior.currentHitPoints - 1) : Math.min(prior.currentHitPoints, remainingDamage);
     if (tempHpLost !== expectedTempHpLost || hpLost !== expectedHpLost) {
       throw new ReducerError("INVALID_TRANSITION", "Recorded HP losses do not match the target's prior HP and temporary HP", {
         ...context, expected: expectedHpLost + expectedTempHpLost, actual: hpLost + tempHpLost,
@@ -83,8 +83,20 @@ function reduceCombatHealthEvent(
     }
 
     let lifecycle: CombatantHealthState["lifecycle"] = prior.lifecycle;
-    const nextHp = prior.currentHitPoints - hpLost;
-    if (prior.currentHitPoints === 0 && totalAfterMitigation > 0) {
+    let nextHp = prior.currentHitPoints - hpLost;
+    if (zeroHpOutcome === "knocked-out") {
+      const attack = attackEventId === undefined ? undefined : runtime.resolutionFacts[attackEventId];
+      if (prior.lifecycle.state !== "active" || prior.currentHitPoints < 1 || remainingDamage < prior.currentHitPoints ||
+          zeroHpReason !== "nonlethal-melee" || attack === undefined || attack.type !== "ATTACK_RESOLVED" ||
+          attack.payload.attackType !== "melee" || !attack.payload.hit || attack.payload.attackerId !== sourceId ||
+          attack.payload.targetId !== targetId || !event.causedByEventIds.includes(attackEventId as never)) {
+        throw new ReducerError("INVALID_TRANSITION", "Nonlethal knockout requires a committed hit by a melee attack that would reduce this active target to 0 HP", { ...context, actual: attackEventId });
+      }
+      nextHp = 1;
+      lifecycle = Object.freeze({ state: "knocked-out", shortRestStartedAtEventId: event.id });
+    } else if (attackEventId !== undefined || zeroHpReason === "nonlethal-melee") {
+      throw new ReducerError("INVALID_TRANSITION", "Nonlethal attack metadata requires the knocked-out outcome", { ...context });
+    } else if (prior.currentHitPoints === 0 && totalAfterMitigation > 0) {
       if (zeroHpOutcome !== undefined || zeroHpReason !== undefined) {
         throw new ReducerError("INVALID_TRANSITION", "Damage to a creature already at 0 HP cannot declare a new zero-HP outcome", { ...context });
       }
@@ -154,6 +166,65 @@ function reduceCombatHealthEvent(
   const combatFacts = appendFact(runtime.combatFacts, event);
   const combatantHealth = freezeMap({ ...runtime.combatantHealth, [targetId]: nextHealth });
   return Object.freeze({ ...runtime, combatFacts, combatantHealth });
+}
+
+function reduceFirstAidEvent(
+  state: CampaignProjection,
+  runtime: CampaignRuntimeProjection,
+  event: Extract<GameEvent, { readonly type: "ENTITY_FIRST_AID_APPLIED" }>,
+): CampaignRuntimeProjection {
+  const { entityId, sourceId, resolutionEventId } = event.payload;
+  const context = { eventId: event.id, eventType: event.type, campaignId: event.campaignId, branchId: event.branchId };
+  const prior = runtime.combatantHealth[entityId];
+  if (state.entities[entityId] === undefined || state.entities[sourceId] === undefined || prior === undefined) {
+    throw new ReducerError("UNKNOWN_REFERENCE", "First aid requires known source and target health entities", { ...context });
+  }
+  if (prior.lifecycle.state !== "knocked-out" || prior.currentHitPoints !== 1) {
+    throw new ReducerError("INVALID_TRANSITION", "First aid recovery applies only to a nonlethally knocked-out creature", { ...context });
+  }
+  const check = runtime.resolutionFacts[resolutionEventId];
+  if (check === undefined || check.type !== "CHECK_RESOLVED" || check.payload.actorEntityId !== sourceId ||
+      check.payload.targetEntityId !== entityId || check.payload.ability.toLowerCase() !== "wisdom" ||
+      check.payload.dc !== 10 || check.payload.total < 10 || check.payload.outcome.toLowerCase() !== "success" ||
+      !event.causedByEventIds.includes(resolutionEventId as never)) {
+    throw new ReducerError("INVALID_TRANSITION", "First aid requires a committed successful DC 10 Wisdom check against the knocked-out target", { ...context, actual: resolutionEventId });
+  }
+  const combatFacts = appendFact(runtime.combatFacts, event);
+  const combatantHealth = freezeMap({
+    ...runtime.combatantHealth,
+    [entityId]: Object.freeze({ ...prior, lifecycle: Object.freeze({ state: "active" as const }) }),
+  });
+  return Object.freeze({ ...runtime, combatFacts, combatantHealth });
+}
+
+function reduceRestCompletionEvent(
+  runtime: CampaignRuntimeProjection,
+  event: Extract<GameEvent, { readonly type: "REST_COMPLETED" }>,
+): CampaignRuntimeProjection {
+  const prior = runtime.combatantHealth[event.payload.entityId];
+  let combatantHealth = runtime.combatantHealth;
+  if (prior?.lifecycle.state === "knocked-out") {
+    const startEventId = prior.lifecycle.shortRestStartedAtEventId;
+    if (event.payload.restType !== "short" || event.payload.elapsedMinutes < 60 ||
+        event.payload.startEventId !== startEventId || !event.causedByEventIds.includes(startEventId as never)) {
+      throw new ReducerError("INVALID_TRANSITION", "Knockout recovery requires completion of the associated Short Rest", {
+        eventId: event.id, eventType: event.type, actual: event.payload.startEventId, expected: startEventId,
+      });
+    }
+    combatantHealth = freezeMap({
+      ...runtime.combatantHealth,
+      [event.payload.entityId]: Object.freeze({ ...prior, lifecycle: Object.freeze({ state: "active" as const }) }),
+    });
+  } else if (event.payload.startEventId !== undefined) {
+    throw new ReducerError("INVALID_TRANSITION", "A rest start reference is only valid for a matching knocked-out creature", {
+      eventId: event.id, eventType: event.type, actual: event.payload.startEventId,
+    });
+  }
+  return Object.freeze({
+    ...runtime,
+    resourceFacts: appendFact(runtime.resourceFacts, event),
+    combatantHealth,
+  });
 }
 
 function reduceDeathSaveEvent(
@@ -259,14 +330,21 @@ export function reduceEvent(state: CampaignProjection, event: GameEvent): Campai
       runtime = reduceStabilizedEvent(state, runtime, event);
       break;
 
+    case "ENTITY_FIRST_AID_APPLIED":
+      runtime = reduceFirstAidEvent(state, runtime, event);
+      break;
+
     case "DEATH_SAVE_RESOLVED":
       runtime = reduceDeathSaveEvent(state, runtime, event);
       break;
 
     case "RESOURCE_SPENT":
     case "RESOURCE_RESTORED":
-    case "REST_COMPLETED":
       runtime = updateRuntime(runtime, "resourceFacts", event);
+      break;
+
+    case "REST_COMPLETED":
+      runtime = reduceRestCompletionEvent(runtime, event);
       break;
 
     case "ENTITY_MOVED":
