@@ -2,7 +2,7 @@
 
 **Document ID:** RPG-REDUCERS-001  
 **Version:** 0.1.0  
-**Status:** Defined / Unverified — implementation and owner approval pending  
+**Status:** Implemented / CI verified — deterministic fact-recording reducer contract; semantic gameplay projection deferred; owner approval pending  
 **Depends on:** Closed command/event contracts in `COMMAND_EVENT_CATALOGUE.md`  
 **Scope:** Pure application of validated, committed `GameEvent` values to a canonical campaign projection. This phase does not execute commands, resolve game rules, generate dice, persist data, or call AI.
 
@@ -165,7 +165,7 @@ Errors are deterministic and contain safe structured context (event ID/type, exp
 - [x] Batch reduction is fail-fast and exposes no partial result; it applies events in supplied order and returns the original projection for an empty batch.
 - [x] Chunked replay (prefix checkpoint plus tail) equals one-pass replay from the same genesis projection.\n- [ ] Independent persisted-checkpoint replay equivalence remains deferred until checkpoint snapshots include runtime fact indexes and applied-event identity state.
 - [x] TypeScript exhaustive checking is enforced by the `assertNeverEvent` default branch and verified by strict typecheck.
-- [x] GitHub Actions strict typecheck and all reducer tests pass.
+- [x] GitHub Actions strict typecheck and all reducer tests pass for the verified implementation commit.
 
 ## 8. Deferred work and explicit boundaries
 
@@ -179,8 +179,8 @@ Nested payload semantics currently represented as opaque JSON (action intent, da
 2. [x] Implement common event-envelope guards and typed reducer errors.
 3. [x] Implement the exhaustive single-event reducer switch with explicit handlers.
 4. [x] Implement atomic ordered batch reduction.
-5. Add per-event transition, adversarial, immutability, and replay-equivalence tests.
-6. Run CI and record verified commit evidence.
+5. [x] Complete adversarial, immutability, and replay-equivalence tests for the implemented fact-recording contract. Semantic lifecycle tests remain deferred until semantic projection exists.
+6. [x] Run strict TypeScript checking and contract tests in GitHub Actions; verify the exact commit and record evidence.
 
 
 ### Step 1 implementation record
@@ -240,3 +240,14 @@ Nested payload semantics currently represented as opaque JSON (action intent, da
 - Added a matrix-style negative-path test that runs every handler against foreign campaign and branch identifiers and verifies rejection.
 - Added explicit non-monotonic authority epoch, configuration revision, and migration-target rejection tests.
 - Accordingly, every implemented reducer branch now has a valid fact-recording test and common invalid-envelope coverage. The still-unimplemented domain lifecycle transitions and unknown-reference checks are not part of this reducer's current behavior and are deferred as a distinct semantic-projection implementation task, rather than being counted as incomplete tests for behavior that does not exist.
+
+
+### Step 6 final verification record
+
+**Status:** CI verified for the Step 5 implementation baseline; final documentation commit validation recorded in the project execution report — owner approval pending.
+
+- Verified that `main` pointed to implementation/documentation commit `e2e0018094a356d9ecaa84c51541b487f787f30f` before this final-verification record was added.
+- Verified GitHub Actions run [46682423700](https://github.com/daltonjk2001-hub/signal-wandering-oath/actions/runs/46682423700) was completed with conclusion `success` for that exact commit.
+- Verified the workflow job completed both `npm run typecheck` and `npm test` successfully.
+- The workflow runs on pushes to `main`; this documentation update will trigger a fresh run, which is the final source-state check for this record.
+- No reducer implementation changes were required during final verification. Semantic gameplay transitions, unknown-reference enforcement, persisted checkpoint restoration, and owner approval remain explicitly outside this completed milestone.
