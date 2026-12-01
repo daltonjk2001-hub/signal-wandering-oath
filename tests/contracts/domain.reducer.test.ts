@@ -318,3 +318,186 @@ test("health reducer batches are atomic when a later health transition is invali
   assert.equal(current.runtime.combatantHealth["entity-b"]?.currentHitPoints, 6);
   assert.equal(Object.keys(current.runtime.combatFacts).length, 0);
 });
+
+function damageToZero(outcome: "unconscious" | "dead", reason?: "dies-at-zero" | "massive-damage"): GameEvent {
+  return {
+    ...event("DAMAGE_APPLIED"),
+    payload: {
+      sourceId: "entity-a", targetId: "entity-b",
+      packets: [{ damageType: "slashing", amountAfterMitigation: 8 }],
+      totalAfterMitigation: 8, hpLost: 6, tempHpLost: 2, critical: false,
+      zeroHpOutcome: outcome, ...(reason === undefined ? {} : { zeroHpReason: reason }),
+    },
+  } as GameEvent;
+}
+
+function rollThenDeathSave(d20: number, sequence = 2): { readonly state: CampaignProjection; readonly save: GameEvent } {
+  const base = initial(true);
+  const roll = {
+    ...event("DICE_ROLLED"),
+    payload: { rollId: "roll-death-" + d20, purpose: "death-save", formula: "1d20", seedReference: "seed", faces: [d20], modifiers: [], total: d20 },
+  } as GameEvent;
+  const withRoll = reduceEvent(base, roll);
+  return {
+    state: withRoll,
+    save: {
+      ...event("DEATH_SAVE_RESOLVED", sequence),
+      payload: { entityId: "entity-b", rollEventId: roll.id, d20 },
+    } as GameEvent,
+  };
+}
+
+test("damage that first reaches 0 HP requires and applies an explicit policy outcome", () => {
+  const current = initial();
+  const next = reduceEvent(current, damageToZero("unconscious"));
+  assert.equal(next.runtime.combatantHealth["entity-b"]?.currentHitPoints, 0);
+  assert.deepEqual(next.runtime.combatantHealth["entity-b"]?.lifecycle, {
+    state: "unconscious", deathSaveSuccesses: 0, deathSaveFailures: 0,
+  });
+  assert.throws(() => reduceEvent(current, {
+    ...damageToZero("unconscious"),
+    payload: { ...damageToZero("unconscious").payload, zeroHpOutcome: undefined },
+  } as GameEvent), /Zero-HP outcome/);
+});
+
+test("massive damage and dies-at-zero policies produce terminal death", () => {
+  const current = initial();
+  const massive = {
+    ...event("DAMAGE_APPLIED"),
+    payload: {
+      sourceId: "entity-a", targetId: "entity-b",
+      packets: [{ damageType: "force", amountAfterMitigation: 18 }],
+      totalAfterMitigation: 18, hpLost: 6, tempHpLost: 2, critical: false,
+      zeroHpOutcome: "dead", zeroHpReason: "massive-damage",
+    },
+  } as GameEvent;
+  const dead = reduceEvent(current, massive);
+  assert.equal(dead.runtime.combatantHealth["entity-b"]?.lifecycle.state, "dead");
+
+  const monsterSeed = initial();
+  const monsterHealth = monsterSeed.runtime.combatantHealth["entity-b"]!;
+  const monsterState = Object.freeze({
+    ...monsterSeed,
+    runtime: Object.freeze({
+      ...monsterSeed.runtime,
+      combatantHealth: Object.freeze({
+        ...monsterSeed.runtime.combatantHealth,
+        "entity-b": Object.freeze({ ...monsterHealth, zeroHpPolicy: "dies-at-zero" as const }),
+      }),
+    }),
+  });
+  const monsterDamage = {
+    ...damageToZero("dead", "dies-at-zero"),
+    sequence: 1,
+  } as GameEvent;
+  assert.equal(reduceEvent(monsterState, monsterDamage).runtime.combatantHealth["entity-b"]?.lifecycle.state, "dead");
+});
+
+test("death saves implement natural 1, natural 20, three successes, and three failures", () => {
+  const naturalOne = rollThenDeathSave(1);
+  const afterOne = reduceEvent(naturalOne.state, naturalOne.save);
+  assert.deepEqual(afterOne.runtime.combatantHealth["entity-b"]?.lifecycle, {
+    state: "unconscious", deathSaveSuccesses: 0, deathSaveFailures: 2,
+  });
+
+  const naturalTwenty = rollThenDeathSave(20);
+  const recovered = reduceEvent(naturalTwenty.state, naturalTwenty.save);
+  assert.equal(recovered.runtime.combatantHealth["entity-b"]?.currentHitPoints, 1);
+  assert.equal(recovered.runtime.combatantHealth["entity-b"]?.lifecycle.state, "active");
+
+  let successes = initial(true);
+  for (let i = 1; i <= 3; i++) {
+    const prepared = rollThenDeathSave(12, i + 1);
+    const state = i === 1 ? prepared.state : successes;
+    const save = i === 1 ? prepared.save : {
+      ...event("DEATH_SAVE_RESOLVED", state.headSequence + 1),
+      payload: { entityId: "entity-b", rollEventId: "roll-success-" + i, d20: 12 },
+    } as GameEvent;
+    if (i > 1) {
+      const roll = { ...event("DICE_ROLLED", state.headSequence + 1), id: asEventId("roll-success-" + i), payload: { rollId: "roll-success-" + i, purpose: "death-save", formula: "1d20", seedReference: "seed", faces: [12], modifiers: [], total: 12 } } as GameEvent;
+      const withRoll = reduceEvent(state, roll);
+      successes = reduceEvent(withRoll, { ...save, sequence: withRoll.headSequence + 1, payload: { entityId: "entity-b", rollEventId: roll.id, d20: 12 } } as GameEvent);
+    } else {
+      successes = reduceEvent(state, save);
+    }
+  }
+  assert.equal(successes.runtime.combatantHealth["entity-b"]?.lifecycle.state, "stable");
+
+  const failures = initial(true);
+  let dead = failures;
+  for (let i = 1; i <= 3; i++) {
+    const roll = { ...event("DICE_ROLLED", dead.headSequence + 1), id: asEventId("roll-failure-" + i), payload: { rollId: "roll-failure-" + i, purpose: "death-save", formula: "1d20", seedReference: "seed", faces: [2], modifiers: [], total: 2 } } as GameEvent;
+    const withRoll = reduceEvent(dead, roll);
+    const save = { ...event("DEATH_SAVE_RESOLVED", withRoll.headSequence + 1), payload: { entityId: "entity-b", rollEventId: roll.id, d20: 2 } } as GameEvent;
+    dead = reduceEvent(withRoll, save);
+  }
+  assert.equal(dead.runtime.combatantHealth["entity-b"]?.lifecycle.state, "dead");
+});
+
+test("damage while unconscious or stable creates death-save failures and critical damage counts twice", () => {
+  const base = initial(true);
+  const damage = {
+    ...event("DAMAGE_APPLIED"),
+    payload: {
+      sourceId: "entity-a", targetId: "entity-b",
+      packets: [{ damageType: "fire", amountAfterMitigation: 2 }],
+      totalAfterMitigation: 2, hpLost: 0, tempHpLost: 0, critical: true,
+    },
+  } as GameEvent;
+  const next = reduceEvent(base, damage);
+  assert.deepEqual(next.runtime.combatantHealth["entity-b"]?.lifecycle, {
+    state: "unconscious", deathSaveSuccesses: 0, deathSaveFailures: 2,
+  });
+  const stableSeed = Object.freeze({
+    ...base,
+    runtime: Object.freeze({
+      ...base.runtime,
+      combatantHealth: Object.freeze({
+        ...base.runtime.combatantHealth,
+        "entity-b": Object.freeze({ ...base.runtime.combatantHealth["entity-b"]!, lifecycle: { state: "stable" as const } }),
+      }),
+    }),
+  });
+  const stableDamage = { ...damage, id: asEventId("damage-stable"), sequence: 1, payload: { ...damage.payload, critical: false } } as GameEvent;
+  const unstabilized = reduceEvent(stableSeed, stableDamage);
+  assert.deepEqual(unstabilized.runtime.combatantHealth["entity-b"]?.lifecycle, {
+    state: "unconscious", deathSaveSuccesses: 0, deathSaveFailures: 1,
+  });
+});
+
+test("healing from 0 HP restores active state and dead combatants are terminal", () => {
+  const current = initial(true);
+  const healing = {
+    ...event("HEALING_APPLIED"),
+    payload: { sourceId: "entity-a", targetId: "entity-b", requestedAmount: 4, hpGained: 4 },
+  } as GameEvent;
+  const healed = reduceEvent(current, healing);
+  assert.equal(healed.runtime.combatantHealth["entity-b"]?.currentHitPoints, 4);
+  assert.equal(healed.runtime.combatantHealth["entity-b"]?.lifecycle.state, "active");
+  const dead = {
+    ...current,
+    runtime: Object.freeze({
+      ...current.runtime,
+      combatantHealth: Object.freeze({
+        ...current.runtime.combatantHealth,
+        "entity-b": Object.freeze({ ...current.runtime.combatantHealth["entity-b"]!, lifecycle: { state: "dead" as const, causeEventId: asEventId("death-event") } }),
+      }),
+    }),
+  };
+  assert.throws(() => reduceEvent(dead, healing), /dead combatant/);
+});
+
+test("stabilization requires a successful committed Wisdom check for the target", () => {
+  const base = initial(true);
+  const check = {
+    ...event("CHECK_RESOLVED"),
+    payload: { actorEntityId: "entity-a", targetEntityId: "entity-b", ability: "wisdom", dc: 10, total: 12, margin: 2, outcome: "success", rollId: "medicine-roll" },
+  } as GameEvent;
+  const withCheck = reduceEvent(base, check);
+  const stabilized = {
+    ...event("ENTITY_STABILIZED", 2),
+    payload: { entityId: "entity-b", sourceId: "entity-a", method: "medicine", resolutionEventId: check.id },
+  } as GameEvent;
+  const next = reduceEvent(withCheck, stabilized);
+  assert.equal(next.runtime.combatantHealth["entity-b"]?.lifecycle.state, "stable");
+});
