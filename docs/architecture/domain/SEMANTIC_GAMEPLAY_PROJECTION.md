@@ -210,3 +210,12 @@ The health lifecycle now distinguishes `knocked-out` at 1 HP from 0-HP `unconsci
 ## 13. Verified nonlethal knockout checkpoint
 
 The semantic knockout lifecycle and recovery reducers passed strict TypeScript checking and the full contract suite on commit `bfa66081e78a648f36e13e385b4a19fc4e7dcbbd` (GitHub Actions run #46696243833).
+
+
+## 14. Unconscious condition effects contract
+
+The domain package now exposes an immutable 2024 Unconscious condition effect descriptor and a lifecycle adapter. The descriptor includes the inherited Incapacitated effects, Prone and held-item drop consequences, Speed 0, Advantage on attacks against the target, automatic failure of Strength/Dexterity saves, automatic Critical Hits on hits from within 5 feet, unawareness, and the rule that Prone remains after Unconscious ends.
+
+The lifecycle adapter maps the existing `unconscious`, `stable`, and `knocked-out` states to this effect descriptor. It does not infer condition state from entity identity or narrative.
+
+This is a typed condition contract, not a complete condition engine or end-to-end gameplay integration. Inventory drops, persistent Prone posture, concentration-record mutation, and actual attack/save/initiative resolution remain deferred until their owning semantic projections and rules pipeline are implemented.
