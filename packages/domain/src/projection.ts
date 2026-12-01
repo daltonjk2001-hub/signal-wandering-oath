@@ -37,11 +37,21 @@ export type AuthorityEvent = EventOf<"AUTHORITY_EPOCH_CHANGED">;
  * Runtime event-fact indexes deliberately retain typed committed facts.
  * They do not interpret opaque nested payloads or invent derived mechanics.
  */
+export type ZeroHpPolicy = "death-saves" | "dies-at-zero";
+export type CombatantLifecycle =
+  | { readonly state: "active" }
+  | { readonly state: "unconscious"; readonly deathSaveSuccesses: number; readonly deathSaveFailures: number }
+  | { readonly state: "stable" }
+  | { readonly state: "dead"; readonly causeEventId: EventId }
+  | { readonly state: "knocked-out"; readonly shortRestStartedAtEventId: EventId };
+
 export interface CombatantHealthState {
   readonly entityId: EntityId;
   readonly maximumHitPoints: number;
   readonly currentHitPoints: number;
   readonly temporaryHitPoints: number;
+  readonly zeroHpPolicy: ZeroHpPolicy;
+  readonly lifecycle: CombatantLifecycle;
 }
 
 export interface CombatantHealthBaseline extends CombatantHealthState {}
@@ -263,7 +273,29 @@ export function createInitialCampaignProjection(seed: CampaignProjectionSeed): C
       "current hit points must be a non-negative safe integer no greater than maximum: " + baseline.entityId);
     invariant(Number.isSafeInteger(baseline.temporaryHitPoints) && baseline.temporaryHitPoints >= 0,
       "temporary hit points must be a non-negative safe integer: " + baseline.entityId);
-    healthIndex[baseline.entityId] = Object.freeze({ ...baseline });
+    invariant(baseline.zeroHpPolicy === "death-saves" || baseline.zeroHpPolicy === "dies-at-zero",
+      "zero HP policy must be explicit: " + baseline.entityId);
+    const lifecycle = baseline.lifecycle;
+    invariant(lifecycle !== undefined && typeof lifecycle === "object",
+      "combat lifecycle must be explicit: " + baseline.entityId);
+    if (lifecycle.state === "active") {
+      invariant(baseline.currentHitPoints > 0, "active combatant must have positive HP: " + baseline.entityId);
+    } else if (lifecycle.state === "unconscious") {
+      invariant(baseline.currentHitPoints === 0, "unconscious combatant must have 0 HP: " + baseline.entityId);
+      invariant(Number.isSafeInteger(lifecycle.deathSaveSuccesses) && lifecycle.deathSaveSuccesses >= 0 && lifecycle.deathSaveSuccesses <= 2,
+        "death-save successes must be between 0 and 2: " + baseline.entityId);
+      invariant(Number.isSafeInteger(lifecycle.deathSaveFailures) && lifecycle.deathSaveFailures >= 0 && lifecycle.deathSaveFailures <= 2,
+        "death-save failures must be between 0 and 2: " + baseline.entityId);
+    } else if (lifecycle.state === "stable") {
+      invariant(baseline.currentHitPoints === 0, "stable combatant must have 0 HP: " + baseline.entityId);
+    } else if (lifecycle.state === "dead") {
+      invariant(lifecycle.causeEventId.length > 0, "dead combatant requires a cause event: " + baseline.entityId);
+    } else if (lifecycle.state === "knocked-out") {
+      invariant(baseline.currentHitPoints === 1, "knocked-out combatant must have 1 HP: " + baseline.entityId);
+    } else {
+      invariant(false, "unknown combat lifecycle state: " + baseline.entityId);
+    }
+    healthIndex[baseline.entityId] = deepFreezeCopy({ ...baseline });
   }
 
   const frozenEntities: Record<string, GameEntity> = Object.create(null) as Record<string, GameEntity>;
