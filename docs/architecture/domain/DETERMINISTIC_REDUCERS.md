@@ -157,7 +157,7 @@ Errors are deterministic and contain safe structured context (event ID/type, exp
 ## 7. Test and acceptance plan
 
 - [x] A validated initial projection factory, checkpoint metadata, and named typed runtime fact indexes exist; derived mechanics remain unimplemented.
-- [ ] Every one of the 40 event variants has an explicit reducer branch.
+- [x] Every one of the 40 event variants has an explicit single-event reducer branch; current implementation records typed authoritative facts and advances validated envelope metadata. Domain-specific derived transitions remain gated on payload semantics.
 - [ ] Every branch has a valid transition test and relevant invalid-transition test.
 - [ ] Tests prove the input state and nested records are not mutated.
 - [ ] Tests prove deterministic equality for repeated reductions.
@@ -177,7 +177,7 @@ Nested payload semantics currently represented as opaque JSON (action intent, da
 
 1. Finalize the runtime projection types and immutable initial-state factory.
 2. [x] Implement common event-envelope guards and typed reducer errors.
-3. Implement the exhaustive single-event reducer switch with explicit handlers.
+3. [x] Implement the exhaustive single-event reducer switch with explicit handlers.
 4. Implement atomic ordered batch reduction.
 5. Add per-event transition, adversarial, immutability, and replay-equivalence tests.
 6. Run CI and record verified commit evidence.
@@ -202,3 +202,13 @@ Nested payload semantics currently represented as opaque JSON (action intent, da
 - `CampaignProjection.appliedEventIds` provides the event-identity index required by duplicate detection; the initial-state factory initializes it empty.
 - `tests/contracts/domain.reducer-guards.test.ts` covers accepted envelopes and each guard/transition failure.
 - These guards are a pre-dispatch contract only. They do not apply events, advance projection metadata, or implement reducers.
+
+
+### Step 3 implementation record
+
+**Status:** Implemented / CI pending — owner approval pending.
+
+- `packages/domain/src/reducer.ts` exports pure `reduceEvent(state, event)`. It runs the common envelope guards, exhaustively switches over all 40 closed event discriminants, appends each event to its assigned typed fact index, advances the event sequence and applied-event identity index, and applies the explicitly validated authority/configuration/ruleset metadata transitions.
+- Scene lifecycle and branch creation events have dedicated fact indexes; they are not yet used to synthesize or mutate canonical Scene/Branch records.
+- `tests/contracts/domain.reducer.test.ts` exercises all 40 event variants, determinism, input preservation, duplicate replay rejection, and metadata transitions.
+- **Important scope limit:** this step does not yet implement the richer domain effects in the ownership table (for example HP/resource/inventory balances, encounter movement/turn state, condition/concentration lifecycle, or scene/branch record mutation). The current event payload contracts do not provide all required prior-state and nested semantic definitions. These remain explicit follow-up work and must not be inferred from opaque payloads. Step 3 therefore establishes exhaustive safe dispatch and authoritative fact recording, not complete gameplay projection semantics.
