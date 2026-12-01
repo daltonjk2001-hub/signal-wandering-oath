@@ -688,7 +688,7 @@ test("inventory grant, hold, consume, transfer, and drop semantics are determini
   const dropped=reduceEvent(base,{...event("ITEM_DROPPED"),payload:{entityId:"entity-b",itemId:"sword",quantity:1,zoneId:"zone-1",reason:"put down"}} as GameEvent);
   assert.equal(dropped.runtime.inventory["entity-b:sword"]?.heldQuantity,0);
   assert.equal(dropped.runtime.droppedItems["event-ITEM_DROPPED"]?.quantity,1);
-  assert.throws(()=>reduceEvent(base,{...event("ITEM_CONSUMED"),payload:{entityId:"entity-b",itemId:"sword",quantity:2,reason:"too many"}} as GameEvent),/carried, non-held/);
+  assert.throws(()=>reduceEvent(base,{...event("ITEM_CONSUMED"),payload:{entityId:"entity-b",itemId:"sword",quantity:3,reason:"too many"}} as GameEvent),/owned inventory/);
 });
 
 test("entering Unconscious drops every held stack into the committed drop zone", () => {
