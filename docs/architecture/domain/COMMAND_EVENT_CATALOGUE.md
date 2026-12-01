@@ -1,8 +1,8 @@
 # Phase 0 — Command and Event Catalogue
 
 **Document ID:** RPG-COMMAND-EVENT-001  
-**Version:** 0.1.0  
-**Status:** Defined design draft — owner review and runtime implementation pending  
+**Version:** 0.2.0  
+**Status:** Closed TypeScript contracts and payload validators implemented — verification and owner approval pending  
 **Scope:** Canonical command intents, event facts, command outcomes, ordering, and transaction rules. This document does not implement rules resolution or runtime schemas.
 
 ## 1. Purpose and authority
@@ -252,7 +252,15 @@ These are follow-on contracts or rules-engine work; they must not be silently in
 - [x] Reactions have an explicit serialized lifecycle boundary.
 - [x] Generic patch commands/events are prohibited.
 - [ ] Owner approves command/event names and payload contracts.
-- [ ] TypeScript discriminated unions and runtime schemas are implemented.
+- [x] TypeScript discriminated unions and per-variant runtime payload schemas are implemented.
 - [ ] Exhaustive reducers and golden replay tests pass.
 
-**Current status:** Catalogue design draft defined; implementation and owner approval gates remain open.
+**Current status:** The initial 23 command variants and 40 event variants now have closed TypeScript discriminants and fail-closed runtime payload parsers. TypeScript/CI verification and owner approval remain open. Reducers and golden replay tests remain deferred.
+
+## 10. Initial TypeScript contract implementation
+
+The initial catalogue is represented by `GameCommand` / `CommandPayloads` and `GameEvent` / `EventPayloads` in the domain package. The exported discriminant registries contain 23 commands and 40 events. `parseGameCommand` and `parseGameEvent` first validate the common envelope, then reject unknown discriminants, unexpected payload keys, missing required fields, invalid primitive/array shapes, and the catalogue's explicitly constrained enum and monotonicity cases.
+
+The payload types intentionally use opaque JSON for catalogue fields whose detailed rules/content schema is deferred (for example action intent, condition instances, damage packets, and configuration maps). This closes the outer operation vocabulary and payload field shape; it does not claim to define all game-specific nested data semantics. Invite credentials are accepted only as command input and are not represented in any event payload.
+
+The event catalogue's reaction-window lifecycle is represented by `REACTION_WINDOW_OPENED` and `REACTION_WINDOW_CLOSED`. Command receipts remain outside the canonical event union. The broad legacy `CommandEnvelope` and `DomainEvent` interfaces remain transport-compatible scaffolds; trust boundaries must call the closed parsers to obtain `GameCommand` / `GameEvent`.
