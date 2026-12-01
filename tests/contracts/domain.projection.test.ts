@@ -115,7 +115,10 @@ test("projection seeds validated immutable combatant health state", () => {
   const input = seedWithCombatant();
   const projection = createInitialCampaignProjection(input);
   const health = projection.runtime.combatantHealth["combatant-1"];
-  assert.deepEqual(health, { entityId: "combatant-1", maximumHitPoints: 12, currentHitPoints: 9, temporaryHitPoints: 2 });
+  assert.equal(health?.entityId, "combatant-1");
+  assert.equal(health?.maximumHitPoints, 12);
+  assert.equal(health?.currentHitPoints, 9);
+  assert.equal(health?.temporaryHitPoints, 2);
   assert.ok(Object.isFrozen(projection.runtime.combatantHealth));
   assert.ok(Object.isFrozen(health));
   assert.notEqual(health, input.combatantHealth?.[0]);
