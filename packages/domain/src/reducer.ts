@@ -90,7 +90,7 @@ function reduceCombatHealthEvent(
           zeroHpReason !== "nonlethal-melee" || attack === undefined || attack.type !== "ATTACK_RESOLVED" ||
           attack.payload.attackType !== "melee" || !attack.payload.hit || attack.payload.attackerId !== sourceId ||
           attack.payload.targetId !== targetId || !event.causedByEventIds.includes(attackEventId as never)) {
-        throw new ReducerError("INVALID_TRANSITION", "Nonlethal knockout requires a committed hit by a melee attack that would reduce this active target to 0 HP", { ...context, actual: attackEventId });
+        throw new ReducerError("INVALID_TRANSITION", "Nonlethal knockout requires a committed hit by a melee attack that would reduce this active target to 0 HP", { ...context, actual: attackEventId ?? "missing" });
       }
       nextHp = 1;
       lifecycle = Object.freeze({ state: "knocked-out", shortRestStartedAtEventId: event.id });
@@ -208,7 +208,7 @@ function reduceRestCompletionEvent(
     if (event.payload.restType !== "short" || event.payload.elapsedMinutes < 60 ||
         event.payload.startEventId !== startEventId || !event.causedByEventIds.includes(startEventId as never)) {
       throw new ReducerError("INVALID_TRANSITION", "Knockout recovery requires completion of the associated Short Rest", {
-        eventId: event.id, eventType: event.type, actual: event.payload.startEventId, expected: startEventId,
+        eventId: event.id, eventType: event.type, actual: event.payload.startEventId ?? "missing", expected: startEventId,
       });
     }
     combatantHealth = freezeMap({
