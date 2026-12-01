@@ -133,3 +133,10 @@ test("unknown command and event discriminants fail closed", () => {
   assert.throws(() => parseGameCommand({ ...commandBase, type: "PATCH_STATE", payload: {} }), (e: unknown) => e instanceof DomainValidationError && e.issues[0]?.code === "UNKNOWN_COMMAND");
   assert.throws(() => parseGameEvent({ ...eventBase, type: "STATE_PATCHED", payload: {} }), (e: unknown) => e instanceof DomainValidationError && e.issues[0]?.code === "UNKNOWN_EVENT");
 });
+
+test("untrusted envelopes reject inherited fields and non-plain JSON objects", () => {
+  const inheritedPayload = Object.create({ actorEntityId: "entity-a" }) as Record<string, unknown>;
+  inheritedPayload.intent = { action: "inspect" };
+  assert.throws(() => parseGameCommand({ ...commandBase, type: "SUBMIT_ACTION", payload: inheritedPayload }), DomainValidationError);
+  assert.throws(() => parseGameCommand({ ...commandBase, type: "SUBMIT_ACTION", payload: { actorEntityId: "entity-a", intent: new Date(at) } }), DomainValidationError);
+});
