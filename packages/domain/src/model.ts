@@ -24,14 +24,26 @@ export interface EntityIdentity {
   readonly updatedAt: ISODateTime;
 }
 
-export interface CharacterProfile {
+interface CharacterProfileBase {
   readonly id: CharacterProfileId;
   readonly entityId: EntityId;
-  readonly characterRole: "player-character" | "non-player-character";
-  readonly playerId?: PlayerId;
   readonly data: Readonly<Record<string, JsonValue>>;
   readonly schemaVersion: number;
 }
+
+export interface PlayerCharacterProfile extends CharacterProfileBase {
+  readonly characterRole: "player-character";
+  readonly playerId: PlayerId;
+}
+
+export interface NonPlayerCharacterProfile extends CharacterProfileBase {
+  readonly characterRole: "non-player-character";
+  readonly playerId?: never;
+}
+
+export type CharacterProfile =
+  | PlayerCharacterProfile
+  | NonPlayerCharacterProfile;
 
 export interface CreatureProfile {
   readonly id: CreatureProfileId;
@@ -140,15 +152,6 @@ export interface EncounterParticipant {
   readonly zoneId: ZoneId;
 }
 
-export interface Encounter {
-  readonly id: EncounterId;
-  readonly campaignId: CampaignId;
-  readonly sceneId: SceneId;
-  readonly participants: readonly EncounterParticipant[];
-  readonly status: "pending" | "active" | "resolved" | "abandoned";
-  readonly schemaVersion: number;
-}
-
 export interface Engagement {
   readonly id: EngagementId;
   readonly encounterId: EncounterId;
@@ -157,6 +160,16 @@ export interface Engagement {
   readonly createdAtSequence: number;
   readonly createdBy: "attack" | "move" | "grapple" | "zone-entry" | "manual-rule";
   readonly active: boolean;
+}
+
+export interface Encounter {
+  readonly id: EncounterId;
+  readonly campaignId: CampaignId;
+  readonly sceneId: SceneId;
+  readonly participants: readonly EncounterParticipant[];
+  readonly engagements: readonly Engagement[];
+  readonly status: "pending" | "active" | "resolved" | "abandoned";
+  readonly schemaVersion: number;
 }
 
 export interface Branch {
