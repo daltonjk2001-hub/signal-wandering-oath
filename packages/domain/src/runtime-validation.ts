@@ -154,7 +154,7 @@ export function validateCampaignRelationships(input: {
 import { GAME_COMMAND_TYPES, type GameCommand, type GameCommandType } from "./command";
 import { GAME_EVENT_TYPES, type GameEvent, type GameEventType } from "./event";
 
-type FieldKind = "id" | "string" | "number" | "boolean" | "json" | "ids" | "jsonArray";
+type FieldKind = "id" | "string" | "number" | "boolean" | "json" | "ids" | "jsonArray" | "damagePackets";
 type PayloadSchema = Readonly<Record<string, FieldKind>>;
 const COMMAND_SCHEMAS: Readonly<Record<GameCommandType, PayloadSchema>> = {
   SUBMIT_ACTION:{actorEntityId:"id",intent:"json"}, MOVE:{actorEntityId:"id",destinationZoneId:"id",pathZoneIds:"ids"},
@@ -179,8 +179,8 @@ const EVENT_SCHEMAS: Readonly<Record<GameEventType, PayloadSchema>> = {
   CHECK_RESOLVED:{actorEntityId:"id",ability:"string",skillId:"id",dc:"number",total:"number",margin:"number",outcome:"string",rollId:"id"},
   CONTEST_RESOLVED:{initiatorId:"id",defenderId:"id",totals:"json",winnerId:"id",rollIds:"ids"},
   ATTACK_RESOLVED:{attackerId:"id",targetId:"id",abilityId:"id",hit:"boolean",critical:"boolean",attackTotal:"number",targetAC:"number",rollId:"id"},
-  DAMAGE_APPLIED:{sourceId:"id",targetId:"id",packets:"jsonArray",totalAfterMitigation:"number",hpLost:"number",tempHpLost:"number"},
-  HEALING_APPLIED:{sourceId:"id",targetId:"id",requestedAmount:"number",hpGained:"number",tempHpChanged:"number"},
+  DAMAGE_APPLIED:{sourceId:"id",targetId:"id",packets:"damagePackets",totalAfterMitigation:"number",hpLost:"number",tempHpLost:"number"},
+  HEALING_APPLIED:{sourceId:"id",targetId:"id",requestedAmount:"number",hpGained:"number"},
   ENTITY_DEFEATED:{entityId:"id",causeEventId:"id",defeatedState:"json"}, ENTITY_STABILIZED:{entityId:"id",sourceId:"id",method:"string"},
   RESOURCE_SPENT:{entityId:"id",resourceId:"id",amount:"number",remaining:"number"},
   RESOURCE_RESTORED:{entityId:"id",resourceId:"id",amount:"number",remaining:"number",reason:"string"},
@@ -222,6 +222,7 @@ function validatePayload(value: unknown, path: string, schema: PayloadSchema, op
     else if(kind==="json") json(v,p);
     else if(kind==="ids") idArray(v,p);
     else if(kind==="jsonArray") array(v,p,(x,q)=>json(x,q));
+    else if(kind==="damagePackets") array(v,p,(x,q)=>{const packet=record(x,q,["damageType","amountAfterMitigation"]);str(packet.damageType,q+".damageType");integer(packet.amountAfterMitigation,q+".amountAfterMitigation");});
   }
   refinements?.(o);
 }
@@ -249,8 +250,20 @@ export function parseGameEvent(value: unknown): GameEvent {
   const o=value as RecordValue;
   if(typeof o.type!=="string" || !Object.prototype.hasOwnProperty.call(EVENT_SCHEMAS,o.type)) fail("$.type","Unknown event type","UNKNOWN_EVENT");
   const type=o.type as GameEventType;
-  const optionalFields: Partial<Record<GameEventType, readonly string[]>> = { CHECK_RESOLVED:["skillId"], HEALING_APPLIED:["tempHpChanged"], CONCENTRATION_BROKEN:["causeEventId"] };
+  const optionalFields: Partial<Record<GameEventType, readonly string[]>> = { CHECK_RESOLVED:["skillId"], CONCENTRATION_BROKEN:["causeEventId"] };
   validatePayload(o.payload,"$.GameEvent.payload",EVENT_SCHEMAS[type],optionalFields[type] ?? [],(p)=>{
+    if(type==="DAMAGE_APPLIED") {
+      integer(p.totalAfterMitigation,"$.payload.totalAfterMitigation");
+      integer(p.hpLost,"$.payload.hpLost");
+      integer(p.tempHpLost,"$.payload.tempHpLost");
+      const packetTotal=(p.packets as RecordValue[]).reduce((sum,packet)=>sum+(packet.amountAfterMitigation as number),0);
+      if(packetTotal!==p.totalAfterMitigation) fail("$.payload.totalAfterMitigation","Must equal the sum of packet amounts after mitigation","INVARIANT_VIOLATION");
+    }
+    if(type==="HEALING_APPLIED") {
+      integer(p.requestedAmount,"$.payload.requestedAmount");
+      integer(p.hpGained,"$.payload.hpGained");
+      if((p.hpGained as number)>(p.requestedAmount as number)) fail("$.payload.hpGained","Cannot exceed requested healing","INVARIANT_VIOLATION");
+    }
     if(type==="REST_COMPLETED") oneOf(p.restType,"$.payload.restType",["short","long"] as const);
     if(type==="ATTACK_RESOLVED") { bool(p.hit,"$.payload.hit"); bool(p.critical,"$.payload.critical"); }
     if(type==="DICE_ROLLED") { array(p.faces,"$.payload.faces",(x,q)=>integer(x,q,1)); }
