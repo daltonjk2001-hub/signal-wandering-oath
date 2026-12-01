@@ -178,10 +178,10 @@ const EVENT_SCHEMAS: Readonly<Record<GameEventType, PayloadSchema>> = {
   DICE_ROLLED:{rollId:"id",purpose:"string",formula:"string",seedReference:"string",faces:"jsonArray",modifiers:"jsonArray",total:"number"},
   CHECK_RESOLVED:{actorEntityId:"id",ability:"string",skillId:"id",targetEntityId:"id",dc:"number",total:"number",margin:"number",outcome:"string",rollId:"id"},
   CONTEST_RESOLVED:{initiatorId:"id",defenderId:"id",totals:"json",winnerId:"id",rollIds:"ids"},
-  ATTACK_RESOLVED:{attackerId:"id",targetId:"id",abilityId:"id",hit:"boolean",critical:"boolean",attackTotal:"number",targetAC:"number",rollId:"id"},
-  DAMAGE_APPLIED:{sourceId:"id",targetId:"id",packets:"damagePackets",totalAfterMitigation:"number",hpLost:"number",tempHpLost:"number",critical:"boolean",zeroHpOutcome:"string",zeroHpReason:"string"},
+  ATTACK_RESOLVED:{attackerId:"id",targetId:"id",abilityId:"id",attackType:"string",hit:"boolean",critical:"boolean",attackTotal:"number",targetAC:"number",rollId:"id"},
+  DAMAGE_APPLIED:{sourceId:"id",targetId:"id",packets:"damagePackets",totalAfterMitigation:"number",hpLost:"number",tempHpLost:"number",critical:"boolean",zeroHpOutcome:"string",zeroHpReason:"string",attackEventId:"id"},
   HEALING_APPLIED:{sourceId:"id",targetId:"id",requestedAmount:"number",hpGained:"number"},
-  ENTITY_DEFEATED:{entityId:"id",causeEventId:"id",defeatedState:"json"}, ENTITY_STABILIZED:{entityId:"id",sourceId:"id",method:"string",resolutionEventId:"id"}, DEATH_SAVE_RESOLVED:{entityId:"id",rollEventId:"id",d20:"number"},
+  ENTITY_DEFEATED:{entityId:"id",causeEventId:"id",defeatedState:"json"}, ENTITY_STABILIZED:{entityId:"id",sourceId:"id",method:"string",resolutionEventId:"id"}, ENTITY_FIRST_AID_APPLIED:{entityId:"id",sourceId:"id",resolutionEventId:"id"}, DEATH_SAVE_RESOLVED:{entityId:"id",rollEventId:"id",d20:"number"},
   RESOURCE_SPENT:{entityId:"id",resourceId:"id",amount:"number",remaining:"number"},
   RESOURCE_RESTORED:{entityId:"id",resourceId:"id",amount:"number",remaining:"number",reason:"string"},
   ENTITY_MOVED:{encounterId:"id",entityId:"id",fromZoneId:"id",toZoneId:"id",traversedZoneIds:"ids"},
@@ -198,7 +198,7 @@ const EVENT_SCHEMAS: Readonly<Record<GameEventType, PayloadSchema>> = {
   ITEM_GRANTED:{entityId:"id",itemId:"id",quantity:"number",sourceId:"id"},
   ITEM_CONSUMED:{entityId:"id",itemId:"id",quantity:"number",reason:"string"},
   ITEM_TRANSFERRED:{fromEntityId:"id",toEntityId:"id",itemId:"id",quantity:"number"},
-  REST_COMPLETED:{entityId:"id",restType:"string",elapsedMinutes:"number",recoveredResourceIds:"ids"},
+  REST_COMPLETED:{entityId:"id",restType:"string",elapsedMinutes:"number",recoveredResourceIds:"ids",startEventId:"id"},
   LEVEL_UP_APPLIED:{entityId:"id",fromLevel:"number",toLevel:"number",selectedChoices:"jsonArray"},
   CAMPAIGN_CONFIG_CHANGED:{previousRevision:"number",configRevision:"number",changes:"json",effectiveAt:"string"},
   PLAYER_EXPERIENCE_UPDATED:{playerId:"id",preferences:"json"}, SCENE_OPENED:{sceneId:"id"},
@@ -250,16 +250,18 @@ export function parseGameEvent(value: unknown): GameEvent {
   const o=value as RecordValue;
   if(typeof o.type!=="string" || !Object.prototype.hasOwnProperty.call(EVENT_SCHEMAS,o.type)) fail("$.type","Unknown event type","UNKNOWN_EVENT");
   const type=o.type as GameEventType;
-  const optionalFields: Partial<Record<GameEventType, readonly string[]>> = { CHECK_RESOLVED:["skillId","targetEntityId"], CONCENTRATION_BROKEN:["causeEventId"], DAMAGE_APPLIED:["zeroHpOutcome","zeroHpReason"] };
+  const optionalFields: Partial<Record<GameEventType, readonly string[]>> = { CHECK_RESOLVED:["skillId","targetEntityId"], CONCENTRATION_BROKEN:["causeEventId"], DAMAGE_APPLIED:["zeroHpOutcome","zeroHpReason","attackEventId"], REST_COMPLETED:["startEventId"] };
   validatePayload(o.payload,"$.GameEvent.payload",EVENT_SCHEMAS[type],optionalFields[type] ?? [],(p)=>{
     if(type==="DAMAGE_APPLIED") {
       integer(p.totalAfterMitigation,"$.payload.totalAfterMitigation");
       integer(p.hpLost,"$.payload.hpLost");
       integer(p.tempHpLost,"$.payload.tempHpLost");
       bool(p.critical,"$.payload.critical");
-      if(p.zeroHpOutcome!==undefined) oneOf(p.zeroHpOutcome,"$.payload.zeroHpOutcome",["unconscious","dead"] as const);
-      if(p.zeroHpReason!==undefined) oneOf(p.zeroHpReason,"$.payload.zeroHpReason",["dies-at-zero","massive-damage"] as const);
+      if(p.zeroHpOutcome!==undefined) oneOf(p.zeroHpOutcome,"$.payload.zeroHpOutcome",["unconscious","dead","knocked-out"] as const);
+      if(p.zeroHpReason!==undefined) oneOf(p.zeroHpReason,"$.payload.zeroHpReason",["dies-at-zero","massive-damage","nonlethal-melee"] as const);
       if(p.zeroHpOutcome==="dead" && p.zeroHpReason===undefined) fail("$.payload.zeroHpReason","A dead zero-HP outcome requires a reason","INVARIANT_VIOLATION");
+      if(p.zeroHpOutcome==="knocked-out" && (p.zeroHpReason!=="nonlethal-melee" || p.attackEventId===undefined)) fail("$.payload.attackEventId","A nonlethal knockout requires a melee attack reference and nonlethal-melee reason","INVARIANT_VIOLATION");
+      if(p.zeroHpOutcome!=="knocked-out" && (p.zeroHpReason==="nonlethal-melee" || p.attackEventId!==undefined)) fail("$.payload.attackEventId","Attack reference and nonlethal reason are only valid for a knockout","INVARIANT_VIOLATION");
       if(p.zeroHpOutcome==="unconscious" && p.zeroHpReason!==undefined) fail("$.payload.zeroHpReason","An unconscious zero-HP outcome must not carry an instant-death reason","INVARIANT_VIOLATION");
       if(p.zeroHpOutcome===undefined && p.zeroHpReason!==undefined) fail("$.payload.zeroHpOutcome","A zero-HP reason requires an outcome","INVARIANT_VIOLATION");
       const packetTotal=(p.packets as RecordValue[]).reduce((sum,packet)=>sum+(packet.amountAfterMitigation as number),0);
@@ -271,8 +273,8 @@ export function parseGameEvent(value: unknown): GameEvent {
       if((p.hpGained as number)>(p.requestedAmount as number)) fail("$.payload.hpGained","Cannot exceed requested healing","INVARIANT_VIOLATION");
     }
     if(type==="DEATH_SAVE_RESOLVED") integer(p.d20,"$.payload.d20",1,20);
-    if(type==="REST_COMPLETED") oneOf(p.restType,"$.payload.restType",["short","long"] as const);
-    if(type==="ATTACK_RESOLVED") { bool(p.hit,"$.payload.hit"); bool(p.critical,"$.payload.critical"); }
+    if(type==="REST_COMPLETED") { oneOf(p.restType,"$.payload.restType",["short","long"] as const); integer(p.elapsedMinutes,"$.payload.elapsedMinutes",1); if(p.restType==="short" && (p.elapsedMinutes as number)<60) fail("$.payload.elapsedMinutes","A completed Short Rest requires at least 60 minutes","INVARIANT_VIOLATION"); }
+    if(type==="ATTACK_RESOLVED") { oneOf(p.attackType,"$.payload.attackType",["melee","ranged"] as const); bool(p.hit,"$.payload.hit"); bool(p.critical,"$.payload.critical"); }
     if(type==="DICE_ROLLED") { array(p.faces,"$.payload.faces",(x,q)=>integer(x,q,1)); }
     if(type==="CAMPAIGN_CONFIG_CHANGED" && (p.configRevision as number)<=(p.previousRevision as number)) fail("$.payload.configRevision","Must exceed previous revision","INVARIANT_VIOLATION");
     if(type==="AUTHORITY_EPOCH_CHANGED" && (p.newEpoch as number)<=(p.previousEpoch as number)) fail("$.payload.newEpoch","Must increase authority epoch","INVARIANT_VIOLATION");
