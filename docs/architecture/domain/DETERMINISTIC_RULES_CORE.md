@@ -31,3 +31,8 @@ Attack rolls and critical hits, saving throws, contested/passive checks, action 
 
 ## Verification
 Contract tests cover stable streams, draw-index advancement, bounded die ranges, advantage/disadvantage/cancellation, provenance, ability modifiers, proficiency/expertise, degree outcomes, natural-roll behavior for ordinary checks, replay equivalence, and invalid input rejection.
+
+
+## Verification record
+
+The Phase 1A implementation and its contract tests passed the repository workflow on commit `becabf47b3ab46a1e4d1966082a90e2709a74e6a` (GitHub Actions run [#46707659713](https://github.com/daltonjk2001-hub/signal-wandering-oath/actions/runs/46707659713)). Both strict TypeScript checking and the complete contract test suite succeeded. This record documents that checkpoint; the follow-up documentation-only commit is verified independently by its own CI run.
