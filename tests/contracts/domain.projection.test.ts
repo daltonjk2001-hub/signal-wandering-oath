@@ -159,3 +159,17 @@ test("projection rejects lifecycle states that contradict the zero HP policy", (
     combatantHealth: [{ ...baseline, currentHitPoints: 0, lifecycle: { state: "unconscious", deathSaveSuccesses: 3, deathSaveFailures: 0 } }],
   }), /death-save successes/);
 });
+
+test("projection validates the distinct nonlethal knocked-out checkpoint state", () => {
+  const input = seedWithCombatant();
+  const baseline = input.combatantHealth![0]!;
+  const valid = createInitialCampaignProjection({
+    ...input,
+    combatantHealth: [{ ...baseline, currentHitPoints: 1, lifecycle: { state: "knocked-out", shortRestStartedAtEventId: "knockout-event" as never } }],
+  });
+  assert.equal(valid.runtime.combatantHealth["combatant-1"]?.lifecycle.state, "knocked-out");
+  assert.throws(() => createInitialCampaignProjection({
+    ...input,
+    combatantHealth: [{ ...baseline, currentHitPoints: 0, lifecycle: { state: "knocked-out", shortRestStartedAtEventId: "knockout-event" as never } }],
+  }), /knocked-out combatant must have 1 HP/);
+});
