@@ -162,7 +162,7 @@ Errors are deterministic and contain safe structured context (event ID/type, exp
 - [ ] Tests prove the input state and nested records are not mutated.
 - [ ] Tests prove deterministic equality for repeated reductions.
 - [ ] Tests cover wrong campaign/branch, duplicate IDs, sequence gaps, stale epochs, config/ruleset mismatch, unknown references, and invalid lifecycle transitions.
-- [ ] Batch reduction is fail-fast and exposes no partial result.
+- [x] Batch reduction is fail-fast and exposes no partial result; it applies events in supplied order and returns the original projection for an empty batch.
 - [ ] Replay from genesis equals replay from checkpoint plus tail.
 - [ ] TypeScript exhaustive checking fails when a new event variant lacks a reducer branch.
 - [ ] GitHub Actions strict typecheck and all reducer tests pass.
@@ -178,7 +178,7 @@ Nested payload semantics currently represented as opaque JSON (action intent, da
 1. Finalize the runtime projection types and immutable initial-state factory.
 2. [x] Implement common event-envelope guards and typed reducer errors.
 3. [x] Implement the exhaustive single-event reducer switch with explicit handlers.
-4. Implement atomic ordered batch reduction.
+4. [x] Implement atomic ordered batch reduction.
 5. Add per-event transition, adversarial, immutability, and replay-equivalence tests.
 6. Run CI and record verified commit evidence.
 
@@ -212,3 +212,14 @@ Nested payload semantics currently represented as opaque JSON (action intent, da
 - Scene lifecycle and branch creation events have dedicated fact indexes; they are not yet used to synthesize or mutate canonical Scene/Branch records.
 - `tests/contracts/domain.reducer.test.ts` exercises all 40 event variants, determinism, input preservation, duplicate replay rejection, and metadata transitions.
 - **Important scope limit:** this step does not yet implement the richer domain effects in the ownership table (for example HP/resource/inventory balances, encounter movement/turn state, condition/concentration lifecycle, or scene/branch record mutation). The current event payload contracts do not provide all required prior-state and nested semantic definitions. These remain explicit follow-up work and must not be inferred from opaque payloads. Step 3 therefore establishes exhaustive safe dispatch and authoritative fact recording, not complete gameplay projection semantics.
+
+
+### Step 4 implementation record
+
+**Status:** Implemented / CI pending — owner approval pending.
+
+- `packages/domain/src/reducer.ts` now exports `reduceEvents(initial, events)`. It applies events strictly in caller-supplied order by repeatedly invoking the single-event reducer against a local working projection.
+- An empty event list returns the original projection reference.
+- A successful batch returns only the final projection. If any event fails validation or reduction, the function throws and no intermediate projection is returned; the original input projection remains unchanged because all reducer operations are immutable.
+- `tests/contracts/domain.reducer.test.ts` covers ordered multi-event application, empty-batch identity, and failure after a valid first event without exposing or mutating a partial result.
+- This is atomic at the pure function/API boundary. It does not claim a persistence transaction or durable storage commit; those belong to the offline persistence layer.
