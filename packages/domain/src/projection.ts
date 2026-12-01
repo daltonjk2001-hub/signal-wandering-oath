@@ -75,6 +75,7 @@ export interface CampaignProjection {
   readonly campaignId: CampaignId;
   readonly branchId: BranchId;
   readonly headSequence: number;
+  readonly appliedEventIds: Readonly<Record<string, true>>;
   readonly authorityEpoch: number;
   readonly configRevision: number;
   readonly rulesetVersion: string;
@@ -242,6 +243,7 @@ export function createInitialCampaignProjection(seed: CampaignProjectionSeed): C
     campaignId: campaign.id,
     branchId: checkpoint.branchId,
     headSequence: checkpoint.sequence,
+    appliedEventIds: Object.freeze(Object.create(null)),
     authorityEpoch: checkpoint.authorityEpoch,
     configRevision: checkpoint.configRevision,
     rulesetVersion: checkpoint.rulesetVersion,
