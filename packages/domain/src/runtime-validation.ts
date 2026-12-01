@@ -28,7 +28,7 @@ function record(value: unknown, path: string, keys: readonly string[], optional:
   return obj;
 }
 function str(value: unknown, path: string, max = 512): string {
-  if (typeof value !== "string" || value.length < 1 || value.length > max || /[\\u0000-\\u001f\\u007f]/u.test(value)) fail(path, "Expected a non-empty safe string");
+  if (typeof value !== "string" || value.length < 1 || value.length > max || /[\u0000-\u001f\u007f]/u.test(value)) fail(path, "Expected a non-empty safe string");
   return value;
 }
 function id(value: unknown, path: string): string {
@@ -50,7 +50,7 @@ function oneOf<T extends string>(value: unknown, path: string, choices: readonly
 }
 function date(value: unknown, path: string): string {
   const result = str(value, path, 64);
-  if (!/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?(?:Z|[+-]\\d{2}:\\d{2})$/u.test(result) || !Number.isFinite(Date.parse(result))) fail(path, "Expected an ISO-8601 date-time with timezone");
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/u.test(result) || !Number.isFinite(Date.parse(result))) fail(path, "Expected an ISO-8601 date-time with timezone");
   return result;
 }
 function array(value: unknown, path: string, validate: (v: unknown, p: string) => unknown): unknown[] {
