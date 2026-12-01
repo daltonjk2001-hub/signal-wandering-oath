@@ -72,7 +72,7 @@ test("single-event reducer has an explicit handler for every closed event varian
       current = initial(true);
       const check = { ...event("CHECK_RESOLVED"), payload: { actorEntityId: "entity-a", targetEntityId: "entity-b", ability: "wisdom", dc: 10, total: 12, margin: 2, outcome: "success", rollId: "roll-medicine" } } as GameEvent;
       current = reduceEvent(current, check);
-      committed = { ...committed, sequence: 2, payload: { entityId: "entity-b", sourceId: "entity-a", method: "medicine", resolutionEventId: check.id } } as GameEvent;
+      committed = { ...committed, sequence: 2, payload: { entityId: "entity-b", sourceId: "entity-a", method: "medicine", resolutionEventId: check.id }, causedByEventIds: [check.id] } as GameEvent;
     }
     const next = reduceEvent(current, committed);
     assert.equal(next.headSequence, committed.sequence, type);
