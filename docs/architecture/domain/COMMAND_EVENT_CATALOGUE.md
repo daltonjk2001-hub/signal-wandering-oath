@@ -1,8 +1,8 @@
 # Phase 0 — Command and Event Catalogue
 
 **Document ID:** RPG-COMMAND-EVENT-001  
-**Version:** 0.5.0  
-**Status:** Initial closed contracts implemented — Phase 1 semantic HP and core zero-HP lifecycle contracts implemented and CI-verified  
+**Version:** 0.6.0  
+**Status:** Initial closed contracts implemented — Phase 1 semantic HP, zero-HP, and nonlethal knockout contracts implemented and CI-verified  
 **Scope:** Canonical command intents, event facts, command outcomes, ordering, and transaction rules. This document does not implement rules resolution or runtime schemas.
 
 ## 1. Purpose and authority
@@ -288,3 +288,8 @@ The typed damage, zero-HP outcome, death-save, stabilization event contracts and
 ## 14. Nonlethal knockout event contract
 
 The event union now records `ATTACK_RESOLVED.attackType` (`melee` or `ranged`) so a nonlethal knockout cannot be authorized by narration or a ranged attack. `DAMAGE_APPLIED` may reference the committed melee hit through `attackEventId` when its explicit outcome is `knocked-out`. `ENTITY_FIRST_AID_APPLIED` records early recovery from a committed successful DC 10 Wisdom check. `REST_COMPLETED.startEventId` optionally binds a completed Short Rest to the knockout event; the reducer requires this causal link when the target is knocked out.
+
+
+## 15. Verified nonlethal knockout checkpoint
+
+The nonlethal attack, damage, first-aid, and Short Rest event contracts passed strict TypeScript checking and all contract tests on commit `bfa66081e78a648f36e13e385b4a19fc4e7dcbbd` (GitHub Actions run #46696243833).
