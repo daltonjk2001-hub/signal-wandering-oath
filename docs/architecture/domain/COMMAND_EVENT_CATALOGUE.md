@@ -2,7 +2,7 @@
 
 **Document ID:** RPG-COMMAND-EVENT-001  
 **Version:** 0.4.0  
-**Status:** Initial closed contracts implemented — Phase 1 semantic HP and zero-HP lifecycle contracts implemented; CI verification pending  
+**Status:** Initial closed contracts implemented — Phase 1 semantic HP and core zero-HP lifecycle contracts implemented and CI-verified  
 **Scope:** Canonical command intents, event facts, command outcomes, ordering, and transaction rules. This document does not implement rules resolution or runtime schemas.
 
 ## 1. Purpose and authority
@@ -276,3 +276,8 @@ The Phase 1 health slice replaces the earlier opaque damage packet payload with 
 ## 12. Zero-HP lifecycle event contract refinement
 
 The Phase 1 combat event union now includes `DEATH_SAVE_RESOLVED` (`entityId`, `rollEventId`, `d20`). `ENTITY_STABILIZED` now requires `resolutionEventId`; `CHECK_RESOLVED` may carry `targetEntityId` so the successful Wisdom check can be bound to the stabilized entity. `DAMAGE_APPLIED` now requires the committed `critical` flag and optionally carries `zeroHpOutcome` plus `zeroHpReason` together when it first reduces positive HP to 0. Runtime validation closes these new fields and validates d20 faces in the range 1–20. The semantic reducer verifies the corresponding state and causal references.
+
+
+## 13. Verified Phase 1 lifecycle checkpoint
+
+The typed damage, zero-HP outcome, death-save, stabilization event contracts and their reducer tests passed strict TypeScript checking and the full contract suite on commit `a0634c26f79188f551050e5324d91cc4f06ebcd0` (GitHub Actions run #46694800344).
