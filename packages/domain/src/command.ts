@@ -2,7 +2,7 @@ import type { BranchId, CampaignId, CommandId, EntityId, IdempotencyKey, PlayerI
 import type { ISODateTime, JsonValue } from "./model";
 
 /** The untrusted transport shape. It must be narrowed with parseGameCommand before execution. */
-export interface CommandEnvelope<TPayload extends JsonValue = JsonValue> {
+export interface CommandEnvelope<TPayload = JsonValue> {
   readonly id: CommandId; readonly campaignId: CampaignId; readonly branchId: BranchId;
   readonly type: string; readonly payload: TPayload;
   readonly issuer: { readonly userId?: UserId; readonly playerId?: PlayerId; readonly actorEntityId?: EntityId; readonly authority: "player" | "host" | "system" };
