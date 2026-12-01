@@ -128,6 +128,7 @@ Event payloads describe facts after resolution. Events MUST be sufficient to det
 | `ENTITY_DEFEATED` | `entityId, causeEventId, defeatedState` | Records entry into the rules-defined defeated/death state. |
 | `ENTITY_STABILIZED` | `entityId, sourceId, method, resolutionEventId` | Records stabilization when applicable under the rules profile. |
 | `ENTITY_FIRST_AID_APPLIED` | `entityId, sourceId, resolutionEventId` | Records early recovery from nonlethal knockout after a successful DC 10 Wisdom check. |
+| `ENTITY_FIRST_AID_APPLIED` | `entityId, sourceId, resolutionEventId` | Records early recovery from nonlethal knockout after a successful DC 10 Wisdom check. |
 | `RESOURCE_SPENT` | `entityId, resourceId, amount, remaining` | Records a committed resource expenditure. |
 | `RESOURCE_RESTORED` | `entityId, resourceId, amount, remaining, reason` | Records a committed resource restoration. |
 
