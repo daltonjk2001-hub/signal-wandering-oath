@@ -39,7 +39,7 @@ export function applyCondition(existing:readonly ConditionInstance[],incoming:Co
  if(existing.some(c=>c.id===incoming.id))throw new Error("condition instance ID already exists");
  const same=existing.filter(c=>c.targetId===incoming.targetId&&c.stackingGroup===incoming.stackingGroup&&["active","suppressed"].includes(c.lifecycle));
  const conflicts=new Set(definition.conflictsWithConditionIds??[]);
- const suppressors=[...new Set(activeSuppressorIds)];
+ const suppressors=[...new Set([...incoming.suppressedBy,...activeSuppressorIds])];
  const conflictSources=same.filter(c=>conflicts.has(c.conditionId)).map(c=>c.id);
  const shouldSuppress=definition.stackPolicy==="suppress"&&(suppressors.length>0||conflictSources.length>0);
  const created=freezeCondition({...incoming,lifecycle:shouldSuppress?"suppressed":"active",suppressedBy:shouldSuppress?[...suppressors,...conflictSources]:[],sourceHistory:[...new Set([...(incoming.sourceHistory??[]),incoming.sourceId])]});
