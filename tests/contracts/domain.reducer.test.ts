@@ -43,7 +43,7 @@ function event(type: GameEvent["type"], sequence = 1): GameEvent {
     id: asEventId("event-" + type), campaignId, branchId, sequence, authorityEpoch,
     type, payload, causedByEventIds: [], configRevision, rulesetVersion,
     committedAt: at, schemaVersion: 1,
-  } as GameEvent;
+  } as unknown as GameEvent;
 }
 
 test("single-event reducer has an explicit handler for every closed event variant", () => {
