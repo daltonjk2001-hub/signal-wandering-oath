@@ -5,7 +5,7 @@ import type {ConditionInstance,ConditionDefinition} from "../../packages/rules/s
 const def:ConditionDefinition={conditionId:"poisoned",stackingGroup:"poison",stackPolicy:"refresh"};
 const make=(id:string,remaining=2):ConditionInstance=>({id,conditionId:"poisoned",targetId:"pc",sourceId:"goblin",appliedAtSeq:1,lifecycle:"applied",duration:{kind:"turns",remaining,tickAt:"startOfTargetTurn"},stackingGroup:"poison",stackPolicy:"refresh",suppressedBy:[],tags:[],metadata:{}});
 test("condition application immediately transitions from applied to active",()=>{
- const result=applyCondition([],make("c1"),def);assert.equal(result[0]!.lifecycle,"active");assert.equal(result[0]!.lifecycle==="applied",false);
+ const result=applyCondition([],make("c1"),def);assert.equal(result[0]!.lifecycle,"active");
 });
 test("refresh stacking keeps one instance and refreshes to longer duration",()=>{
  const first=applyCondition([],make("c1",2),def);const second=applyCondition(first,make("c2",4),def);
