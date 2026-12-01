@@ -24,7 +24,7 @@ function record(value: unknown, path: string, keys: readonly string[], optional:
   if (value === null || typeof value !== "object" || Array.isArray(value)) fail(path, "Expected an object");
   const obj = value as RecordValue;
   for (const key of keys) if (!(key in obj) && !optional.includes(key)) fail(path + "." + key, "Required property is missing", "MISSING_PROPERTY");
-  for (const key of Object.keys(obj)) if (!keys.includes(key)) fail(path + "." + key, "Unexpected property", "UNKNOWN_PROPERTY");
+  for (const key of Object.keys(obj)) if (!keys.includes(key) && !optional.includes(key)) fail(path + "." + key, "Unexpected property", "UNKNOWN_PROPERTY");
   return obj;
 }
 function str(value: unknown, path: string, max = 512): string {
