@@ -204,12 +204,10 @@ const EVENT_SCHEMAS: Readonly<Record<GameEventType, PayloadSchema>> = {
   REACTION_WINDOW_OPENED:{windowId:"id",triggerEventId:"id",eligibleCandidateIds:"ids",deadline:"string",resolutionPolicy:"string"},
   REACTION_WINDOW_CLOSED:{windowId:"id",resolutionOrder:"ids",declinedCandidateIds:"ids",timedOutCandidateIds:"ids"},
 };
-function validatePayload(value: unknown, path: string, schema: PayloadSchema, refinements?: (o: RecordValue) => void): void {
-  const required=Object.keys(schema);
-  const optional = path.includes("GameCommand") ? ["mode","targetZoneIds","quantity"] : ["skillId","tempHpChanged","causeEventId"];
-  const o=record(value,path,required,optional);
+function validatePayload(value: unknown, path: string, schema: PayloadSchema, optionalFields: readonly string[] = [], refinements?: (o: RecordValue) => void): void {
+  const o=record(value,path,Object.keys(schema),optionalFields);
   for (const [key,kind] of Object.entries(schema)) {
-    if (o[key] === undefined && optional.includes(key)) continue;
+    if (o[key] === undefined && optionalFields.includes(key)) continue;
     const p=path+"."+key, v=o[key];
     if(kind==="id") id(v,p);
     else if(kind==="string") str(v,p);
@@ -226,7 +224,8 @@ export function parseGameCommand(value: unknown): GameCommand {
   const o=value as RecordValue;
   if(typeof o.type!=="string" || !Object.prototype.hasOwnProperty.call(COMMAND_SCHEMAS,o.type)) fail("$.type","Unknown command type","UNKNOWN_COMMAND");
   const type=o.type as GameCommandType;
-  validatePayload(o.payload,"$.GameCommand.payload",COMMAND_SCHEMAS[type],(p)=>{
+  const optionalFields: Partial<Record<GameCommandType, readonly string[]>> = { ATTACK:["mode"], USE_ABILITY:["targetZoneIds"], USE_ITEM:["quantity"] };
+  validatePayload(o.payload,"$.GameCommand.payload",COMMAND_SCHEMAS[type],optionalFields[type] ?? [],(p)=>{
     if(type==="REACTION_CHOICE") oneOf(p.choice,"$.payload.choice",["accept","decline"] as const);
     if(type==="REST") { oneOf(p.restType,"$.payload.restType",["short","long"] as const); integer(p.durationMinutes,"$.payload.durationMinutes",1); }
     if(type==="CONFIGURE_CAMPAIGN") oneOf(p.effectiveAt,"$.payload.effectiveAt",["immediate","nextScene","nextEncounter"] as const);
@@ -244,7 +243,8 @@ export function parseGameEvent(value: unknown): GameEvent {
   const o=value as RecordValue;
   if(typeof o.type!=="string" || !Object.prototype.hasOwnProperty.call(EVENT_SCHEMAS,o.type)) fail("$.type","Unknown event type","UNKNOWN_EVENT");
   const type=o.type as GameEventType;
-  validatePayload(o.payload,"$.GameEvent.payload",EVENT_SCHEMAS[type],(p)=>{
+  const optionalFields: Partial<Record<GameEventType, readonly string[]>> = { CHECK_RESOLVED:["skillId"], HEALING_APPLIED:["tempHpChanged"], CONCENTRATION_BROKEN:["causeEventId"] };
+  validatePayload(o.payload,"$.GameEvent.payload",EVENT_SCHEMAS[type],optionalFields[type] ?? [],(p)=>{
     if(type==="REST_COMPLETED") oneOf(p.restType,"$.payload.restType",["short","long"] as const);
     if(type==="ATTACK_RESOLVED") { bool(p.hit,"$.payload.hit"); bool(p.critical,"$.payload.critical"); }
     if(type==="DICE_ROLLED") { array(p.faces,"$.payload.faces",(x,q)=>integer(x,q,1)); }
