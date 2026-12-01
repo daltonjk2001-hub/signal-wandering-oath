@@ -19,7 +19,8 @@ export interface EventPayloads {
   DAMAGE_APPLIED: { sourceId: Id; targetId: Id; packets: readonly DamagePacket[]; totalAfterMitigation: number; hpLost: number; tempHpLost: number; critical: boolean; zeroHpOutcome?: "unconscious" | "dead"; zeroHpReason?: "dies-at-zero" | "massive-damage" };
   HEALING_APPLIED: { sourceId: Id; targetId: Id; requestedAmount: number; hpGained: number };
   ENTITY_DEFEATED: { entityId: Id; causeEventId: Id; defeatedState: Obj };
-  ENTITY_STABILIZED: { entityId: Id; sourceId: Id; method: string };
+  ENTITY_STABILIZED: { entityId: Id; sourceId: Id; method: string; resolutionEventId: Id };
+  DEATH_SAVE_RESOLVED: { entityId: Id; rollEventId: Id; d20: number };
   RESOURCE_SPENT: { entityId: Id; resourceId: Id; amount: number; remaining: number };
   RESOURCE_RESTORED: { entityId: Id; resourceId: Id; amount: number; remaining: number; reason: string };
   ENTITY_MOVED: { encounterId: Id; entityId: Id; fromZoneId: Id; toZoneId: Id; traversedZoneIds: Ids };
