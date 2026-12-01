@@ -253,7 +253,9 @@ These are follow-on contracts or rules-engine work; they must not be silently in
 - [x] Generic patch commands/events are prohibited.
 - [ ] Owner approves command/event names and payload contracts.
 - [x] TypeScript discriminated unions and per-variant runtime payload schemas are implemented.
-- [x] Every initial command/event variant has a valid-payload fixture plus missing-field and unknown-field rejection tests.\n- [ ] Exhaustive reducers and golden replay tests pass.
+- [x] Every initial command/event variant has a valid-payload fixture plus missing-field and unknown-field rejection tests.
+- [x] Strict TypeScript check and configured contract test workflow pass on corrected implementation commit.
+- [ ] Exhaustive reducers and golden replay tests pass.
 
 **Current status:** The initial 23 command variants and 40 event variants now have closed TypeScript discriminants and fail-closed runtime payload parsers. Per-variant runtime parsers and adversarial fixture coverage are implemented and verified by GitHub Actions run [#28](https://github.com/daltonjk2001-hub/signal-wandering-oath/actions/runs/46595508884) on corrected implementation commit `1fdf28a65b53cd572ca867d01a44fe6847972d95` (strict typecheck and contract tests both passed). The original commit `48c3f38` failed because of literal escaped newline sequences; those were corrected in the verified descendant commit. Owner approval remains open. Reducers and golden replay tests remain deferred.
 
