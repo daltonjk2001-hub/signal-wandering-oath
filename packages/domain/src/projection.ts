@@ -25,7 +25,7 @@ export type EncounterEvent = EventOf<
   | "CONDITION_REMOVED" | "CONCENTRATION_STARTED" | "CONCENTRATION_BROKEN"
   | "REACTION_WINDOW_OPENED" | "REACTION_WINDOW_CLOSED" | "PRONE_APPLIED" | "PRONE_REMOVED"
 >;
-export type InventoryEvent = EventOf<"ITEM_GRANTED" | "ITEM_CONSUMED" | "ITEM_TRANSFERRED">;
+export type InventoryEvent = EventOf<"ITEM_GRANTED" | "ITEM_CONSUMED" | "ITEM_TRANSFERRED" | "ITEM_HELD" | "ITEM_DROPPED">;
 export type ProgressionEvent = EventOf<"LEVEL_UP_APPLIED">;
 export type SessionEvent = EventOf<
   "PLAYER_EXPERIENCE_UPDATED" | "SESSION_MEMBER_JOINED" | "SESSION_MEMBER_LEFT"
@@ -58,6 +58,10 @@ export interface CombatantHealthState {
 
 export interface CombatantHealthBaseline extends CombatantHealthState {}
 
+export interface InventoryItemState { readonly entityId: string; readonly itemId: string; readonly quantity: number; readonly heldQuantity: number; }
+export interface DroppedItemState { readonly id: string; readonly entityId: string; readonly itemId: string; readonly quantity: number; readonly zoneId: string; readonly sourceEventId: string; readonly reason: string; }
+export interface InventoryItemBaseline extends InventoryItemState {}
+
 export interface CampaignRuntimeProjection {
   readonly resolutionFacts: EventIndex<ResolutionEvent["type"]>;
   readonly combatFacts: EventIndex<CombatEvent["type"]>;
@@ -66,6 +70,8 @@ export interface CampaignRuntimeProjection {
   readonly resourceFacts: EventIndex<ResourceEvent["type"]>;
   readonly encounterFacts: EventIndex<EncounterEvent["type"]>;
   readonly inventoryFacts: EventIndex<InventoryEvent["type"]>;
+  readonly inventory: Readonly<Record<string, InventoryItemState>>;
+  readonly droppedItems: Readonly<Record<string, DroppedItemState>>;
   readonly progressionFacts: EventIndex<ProgressionEvent["type"]>;
   readonly sessionFacts: EventIndex<SessionEvent["type"]>;
   readonly configurationFacts: EventIndex<ConfigurationEvent["type"]>;
@@ -96,6 +102,8 @@ export interface CampaignProjectionSeed {
   readonly checkpoint: ProjectionCheckpoint;
   /** Optional checkpoint health baselines for entities in the active rules/runtime scope. */
   readonly combatantHealth?: readonly CombatantHealthBaseline[];
+  /** Explicit checkpoint inventory; profile JSON is never interpreted as canonical inventory. */
+  readonly inventory?: readonly InventoryItemBaseline[];
 }
 
 export interface CampaignProjection {
@@ -154,7 +162,7 @@ function deepFreezeCopy<T>(value: T): T {
   return Object.freeze(copy) as T;
 }
 
-function emptyRuntime(combatantHealth: Readonly<Record<string, CombatantHealthState>>, combatantPosture: Readonly<Record<string, CombatantPosture>>): CampaignRuntimeProjection {
+function emptyRuntime(combatantHealth: Readonly<Record<string, CombatantHealthState>>, combatantPosture: Readonly<Record<string, CombatantPosture>>, inventory: Readonly<Record<string, InventoryItemState>>): CampaignRuntimeProjection {
   return Object.freeze({
     resolutionFacts: Object.freeze(Object.create(null)),
     combatFacts: Object.freeze(Object.create(null)),
@@ -163,6 +171,8 @@ function emptyRuntime(combatantHealth: Readonly<Record<string, CombatantHealthSt
     resourceFacts: Object.freeze(Object.create(null)),
     encounterFacts: Object.freeze(Object.create(null)),
     inventoryFacts: Object.freeze(Object.create(null)),
+    inventory,
+    droppedItems: Object.freeze(Object.create(null)),
     progressionFacts: Object.freeze(Object.create(null)),
     sessionFacts: Object.freeze(Object.create(null)),
     configurationFacts: Object.freeze(Object.create(null)),
@@ -306,6 +316,19 @@ export function createInitialCampaignProjection(seed: CampaignProjectionSeed): C
     healthIndex[baseline.entityId] = deepFreezeCopy({ ...baseline });
   }
 
+  const inventoryIndex: Record<string, InventoryItemState> = Object.create(null) as Record<string, InventoryItemState>;
+  for (const item of seed.inventory ?? []) {
+    invariant(entityIndex[item.entityId] !== undefined, "inventory references unknown entity: " + item.entityId);
+    invariant(item.itemId.length > 0, "inventory item id must be non-empty");
+    invariant(Number.isSafeInteger(item.quantity) && item.quantity > 0, "inventory quantity must be a positive safe integer");
+    invariant(Number.isSafeInteger(item.heldQuantity) && item.heldQuantity >= 0 && item.heldQuantity <= item.quantity, "held quantity must be between zero and total quantity");
+    const key = item.entityId + ":" + item.itemId;
+    invariant(inventoryIndex[key] === undefined, "duplicate inventory item stack: " + key);
+    const health = healthIndex[item.entityId];
+    invariant(!(health && (health.lifecycle.state === "unconscious" || health.lifecycle.state === "stable" || health.lifecycle.state === "knocked-out") && item.heldQuantity > 0), "an unconscious checkpoint entity cannot retain held items: " + item.entityId);
+    inventoryIndex[key] = deepFreezeCopy(item);
+  }
+
   const postureIndex: Record<string, CombatantPosture> = Object.create(null) as Record<string, CombatantPosture>;
   for (const entity of entities) postureIndex[entity.identity.id] = "standing";
   for (const [entityId, health] of Object.entries(healthIndex)) {
@@ -332,7 +355,7 @@ export function createInitialCampaignProjection(seed: CampaignProjectionSeed): C
     encounters: deepFreezeCopy(encounterIndex),
     entities: deepFreezeCopy(frozenEntities),
     branches: deepFreezeCopy(branchIndex),
-    runtime: emptyRuntime(deepFreezeCopy(healthIndex), deepFreezeCopy(postureIndex)),
+    runtime: emptyRuntime(deepFreezeCopy(healthIndex), deepFreezeCopy(postureIndex), deepFreezeCopy(inventoryIndex)),
   };
   return Object.freeze(projection);
 }

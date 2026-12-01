@@ -10,19 +10,20 @@ const campaignId = asCampaignId("campaign-single-reducer");
 const branchId = asBranchId("branch-single-reducer");
 const at = "2026-11-30T12:00:00.000Z";
 
-function initial(atZero = false): CampaignProjection {
+function initial(atZero = false, withInventory = false): CampaignProjection {
   return createInitialCampaignProjection({
     campaign: {
       id: campaignId, name: "Reducer Test",
       rules: { profileId: asRulesProfileId("rules-2024"), profileVersion: "2024.1", dials: {} },
-      contentPacks: [], worldIds: [], adventureIds: [], entityIds: ["entity-a" as never, "entity-b" as never], branchIds: [branchId],
+      contentPacks: [], worldIds: ["world-1" as never], adventureIds: [], entityIds: ["entity-a" as never, "entity-b" as never], branchIds: [branchId],
       createdAt: at, updatedAt: at, schemaVersion: 1,
     },
-    worlds: [], adventures: [], locations: [], zones: [], scenes: [], encounters: [], entities: [
+    worlds: [{ id: "world-1" as never, campaignId, name: "World", locationIds: ["location-1" as never], metadata: {}, schemaVersion: 1 }], adventures: [], locations: [{ id: "location-1" as never, campaignId, worldId: "world-1" as never, name: "Location", zoneIds: ["zone-1" as never], tags: [], schemaVersion: 1 }], zones: [{ id: "zone-1" as never, campaignId, locationId: "location-1" as never, name: "Zone", adjacentZoneIds: [], features: [], hazards: [], schemaVersion: 1 }], scenes: [], encounters: [], entities: [
       { identity: { id: "entity-a" as never, campaignId, name: "Source", kind: "character", tags: [], visibility: "party", createdAt: at, updatedAt: at }, profile: { id: "profile-a" as never, entityId: "entity-a" as never, characterRole: "player-character", playerId: "player-a" as never, data: {}, schemaVersion: 1 } },
       { identity: { id: "entity-b" as never, campaignId, name: "Target", kind: "creature", tags: [], visibility: "party", createdAt: at, updatedAt: at }, profile: { id: "profile-b" as never, entityId: "entity-b" as never, data: {}, schemaVersion: 1 } },
     ],
     combatantHealth: [{ entityId: "entity-b" as never, maximumHitPoints: 10, currentHitPoints: atZero ? 0 : 6, temporaryHitPoints: atZero ? 0 : 2, zeroHpPolicy: "death-saves", lifecycle: atZero ? { state: "unconscious", deathSaveSuccesses: 0, deathSaveFailures: 0 } : { state: "active" } }],
+    inventory: withInventory ? [{ entityId: "entity-b" as never, itemId: "sword", quantity: 2, heldQuantity: 1 }] : [],
     branches: [{ id: branchId, campaignId, name: "main", headSequence: 100, createdAt: at, schemaVersion: 1 }],
     checkpoint: { branchId, sequence: 0, authorityEpoch: 1, configRevision: 1, rulesetVersion: "2024.1" },
   });
@@ -47,6 +48,11 @@ function event(type: GameEvent["type"], sequence = 1): GameEvent {
     payload = { entityId: "entity-b", rollEventId: "event-DICE_ROLLED", d20: 12 };
   } else if (type === "HEALING_APPLIED") {
     payload = { sourceId: "entity-a", targetId: "entity-b", requestedAmount: 5, hpGained: 4 };
+  } else if (type === "ITEM_GRANTED") { payload = { entityId: "entity-b", itemId: "sword", quantity: 1, sourceId: "entity-a" };
+  } else if (type === "ITEM_CONSUMED") { payload = { entityId: "entity-b", itemId: "sword", quantity: 1, reason: "test" };
+  } else if (type === "ITEM_TRANSFERRED") { payload = { fromEntityId: "entity-b", toEntityId: "entity-a", itemId: "sword", quantity: 1 };
+  } else if (type === "ITEM_HELD") { payload = { entityId: "entity-b", itemId: "sword", quantity: 1 };
+  } else if (type === "ITEM_DROPPED") { payload = { entityId: "entity-b", itemId: "sword", quantity: 1, zoneId: "zone-1", reason: "test drop" };
   } else if (type === "PRONE_APPLIED" || type === "PRONE_REMOVED") {
     payload = { entityId: "entity-b", sourceId: "entity-a", reason: "test transition" };
   } else if (type === "CONTENT_MIGRATION_APPLIED") {
@@ -61,9 +67,9 @@ function event(type: GameEvent["type"], sequence = 1): GameEvent {
 }
 
 test("single-event reducer has an explicit handler for every closed event variant", () => {
-  assert.equal(GAME_EVENT_TYPES.length, 44);
+  assert.equal(GAME_EVENT_TYPES.length, 46);
   for (const [index, type] of GAME_EVENT_TYPES.entries()) {
-    let current = type === "PRONE_REMOVED" ? initial(true) : initial();
+    let current = type === "PRONE_REMOVED" ? initial(true) : ["ITEM_GRANTED","ITEM_CONSUMED","ITEM_TRANSFERRED","ITEM_HELD","ITEM_DROPPED"].includes(type) ? initial(false,true) : initial();
     let committed = event(type);
     if (type === "DEATH_SAVE_RESOLVED") {
       current = initial(true);
@@ -669,6 +675,31 @@ test("Prone application and removal are explicit validated immutable transitions
   assert.throws(() => reduceEvent(removed, { ...event("PRONE_REMOVED", 3), id: asEventId("remove-prone-again") } as GameEvent), /only be removed/);
   const unknown = { ...event("PRONE_APPLIED"), payload: { entityId: "missing", sourceId: "entity-a", reason: "test" } } as GameEvent;
   assert.throws(() => reduceEvent(current, unknown), /known source and target/);
+});
+
+test("inventory grant, hold, consume, transfer, and drop semantics are deterministic", () => {
+  const base=initial(false,true);
+  const held=reduceEvent(base,{...event("ITEM_HELD"),payload:{entityId:"entity-b",itemId:"sword",quantity:1}} as GameEvent);
+  assert.equal(held.runtime.inventory["entity-b:sword"]?.heldQuantity,2);
+  const consumed=reduceEvent(base,{...event("ITEM_CONSUMED"),payload:{entityId:"entity-b",itemId:"sword",quantity:1,reason:"used"}} as GameEvent);
+  assert.equal(consumed.runtime.inventory["entity-b:sword"]?.quantity,1);
+  const transferred=reduceEvent(base,{...event("ITEM_TRANSFERRED"),payload:{fromEntityId:"entity-b",toEntityId:"entity-a",itemId:"sword",quantity:1}} as GameEvent);
+  assert.equal(transferred.runtime.inventory["entity-a:sword"]?.quantity,1);
+  const dropped=reduceEvent(base,{...event("ITEM_DROPPED"),payload:{entityId:"entity-b",itemId:"sword",quantity:1,zoneId:"zone-1",reason:"put down"}} as GameEvent);
+  assert.equal(dropped.runtime.inventory["entity-b:sword"]?.heldQuantity,0);
+  assert.equal(dropped.runtime.droppedItems["event-ITEM_DROPPED"]?.quantity,1);
+  assert.throws(()=>reduceEvent(base,{...event("ITEM_CONSUMED"),payload:{entityId:"entity-b",itemId:"sword",quantity:2,reason:"too many"}} as GameEvent),/carried, non-held/);
+});
+
+test("entering Unconscious drops every held stack into the committed drop zone", () => {
+  const base=initial(false,true), damage=damageToZero("unconscious");
+  const next=reduceEvent(base,{...damage,payload:{...damage.payload,dropZoneId:"zone-1"}} as GameEvent);
+  assert.equal(next.runtime.inventory["entity-b:sword"]?.quantity,1);
+  assert.equal(next.runtime.inventory["entity-b:sword"]?.heldQuantity,0);
+  assert.equal(next.runtime.droppedItems[damage.id+":sword"]?.quantity,1);
+  assert.equal(next.runtime.droppedItems[damage.id+":sword"]?.zoneId,"zone-1");
+  assert.equal(base.runtime.inventory["entity-b:sword"]?.heldQuantity,1);
+  assert.throws(()=>reduceEvent(base,damage),/valid dropZoneId/);
 });
 
 test("Prone posture replay is deterministic and invalid batches are atomic", () => {

@@ -1,5 +1,5 @@
 import { assertNeverEvent, type GameEvent, type GameEventType } from "./event";
-import type { CampaignProjection, CampaignRuntimeProjection, CombatantHealthState, CombatantLifecycle } from "./projection";
+import type { CampaignProjection, CampaignRuntimeProjection, CombatantHealthState, CombatantLifecycle, InventoryItemState, DroppedItemState } from "./projection";
 import { assertReducerEventEnvelope, ReducerError } from "./reducer-guards";
 
 type EventOf<T extends GameEventType> = Extract<GameEvent, { readonly type: T }>;
@@ -63,6 +63,25 @@ function reduceProneEvent(state: CampaignProjection, runtime: CampaignRuntimePro
   }
   if (prior !== "prone") throw new ReducerError("INVALID_TRANSITION", "Prone can only be removed from a combatant that is Prone", { ...context, actual: prior });
   return Object.freeze({ ...runtime, combatantPosture: freezeMap({ ...runtime.combatantPosture, [entityId]: "standing" as const }), encounterFacts: appendFact(runtime.encounterFacts, event) });
+}
+
+function inventoryKey(entityId: string, itemId: string): string { return entityId + ":" + itemId; }
+function dropHeldItemsOnUnconscious(runtime: CampaignRuntimeProjection, entityId: string, zoneId: string, sourceEventId: string): Pick<CampaignRuntimeProjection, "inventory" | "droppedItems"> {
+  const inventory: Record<string, InventoryItemState> = { ...runtime.inventory }; const droppedItems: Record<string, DroppedItemState> = { ...runtime.droppedItems };
+  for (const [key,item] of Object.entries(runtime.inventory)) { if(item.entityId!==entityId || item.heldQuantity===0) continue; const id=sourceEventId+":"+item.itemId; droppedItems[id]=Object.freeze({id,entityId,itemId:item.itemId,quantity:item.heldQuantity,zoneId,sourceEventId,reason:"unconscious"}); const remaining=item.quantity-item.heldQuantity; if(remaining===0) delete inventory[key]; else inventory[key]=Object.freeze({...item,quantity:remaining,heldQuantity:0}); }
+  return {inventory:freezeMap(inventory),droppedItems:freezeMap(droppedItems)};
+}
+function reduceInventoryEvent(state: CampaignProjection, runtime: CampaignRuntimeProjection, event: Extract<GameEvent,{readonly type:"ITEM_GRANTED"|"ITEM_CONSUMED"|"ITEM_TRANSFERRED"|"ITEM_HELD"|"ITEM_DROPPED"}>): CampaignRuntimeProjection {
+  const p=event.payload, ctx={eventId:event.id,eventType:event.type,campaignId:event.campaignId,branchId:event.branchId};
+  const entity=(id:string)=>{if(state.entities[id]===undefined)throw new ReducerError("UNKNOWN_REFERENCE","Inventory event references an unknown entity",{...ctx,actual:id});};
+  const inventory:Record<string,InventoryItemState>={...runtime.inventory}, dropped:Record<string,DroppedItemState>={...runtime.droppedItems};
+  const set=(owner:string,item:string,qty:number,held:number)=>{const k=inventoryKey(owner,item);if(qty===0)delete inventory[k];else inventory[k]=Object.freeze({entityId:owner,itemId:item,quantity:qty,heldQuantity:held});};
+  if(event.type==="ITEM_GRANTED"){entity(p.entityId);entity(p.sourceId);const old=inventory[inventoryKey(p.entityId,p.itemId)],qty=(old?.quantity??0)+p.quantity;if(!Number.isSafeInteger(qty))throw new ReducerError("INVALID_TRANSITION","Inventory quantity exceeds safe integer range",{...ctx});set(p.entityId,p.itemId,qty,old?.heldQuantity??0);}
+  else if(event.type==="ITEM_CONSUMED"){entity(p.entityId);const old=inventory[inventoryKey(p.entityId,p.itemId)],carried=(old?.quantity??0)-(old?.heldQuantity??0);if(!old||p.quantity>carried)throw new ReducerError("INVALID_TRANSITION","Consumed quantity exceeds carried, non-held inventory",{...ctx,expected:carried,actual:p.quantity});set(p.entityId,p.itemId,old.quantity-p.quantity,old.heldQuantity);}
+  else if(event.type==="ITEM_TRANSFERRED"){entity(p.fromEntityId);entity(p.toEntityId);if(p.fromEntityId===p.toEntityId)throw new ReducerError("INVALID_TRANSITION","Cannot transfer an item to the same entity",{...ctx});const old=inventory[inventoryKey(p.fromEntityId,p.itemId)],carried=(old?.quantity??0)-(old?.heldQuantity??0);if(!old||p.quantity>carried)throw new ReducerError("INVALID_TRANSITION","Transfer quantity exceeds carried, non-held inventory",{...ctx,expected:carried,actual:p.quantity});const dest=inventory[inventoryKey(p.toEntityId,p.itemId)],qty=(dest?.quantity??0)+p.quantity;if(!Number.isSafeInteger(qty))throw new ReducerError("INVALID_TRANSITION","Inventory quantity exceeds safe integer range",{...ctx});set(p.fromEntityId,p.itemId,old.quantity-p.quantity,old.heldQuantity);set(p.toEntityId,p.itemId,qty,dest?.heldQuantity??0);}
+  else if(event.type==="ITEM_HELD"){entity(p.entityId);const old=inventory[inventoryKey(p.entityId,p.itemId)],carried=(old?.quantity??0)-(old?.heldQuantity??0);if(!old||p.quantity>carried)throw new ReducerError("INVALID_TRANSITION","Held quantity exceeds carried inventory",{...ctx,expected:carried,actual:p.quantity});set(p.entityId,p.itemId,old.quantity,old.heldQuantity+p.quantity);}
+  else {entity(p.entityId);const old=inventory[inventoryKey(p.entityId,p.itemId)];if(!old||p.quantity>old.heldQuantity)throw new ReducerError("INVALID_TRANSITION","Dropped quantity exceeds held inventory",{...ctx,expected:old?.heldQuantity??0,actual:p.quantity});if(state.zones[p.zoneId]===undefined)throw new ReducerError("UNKNOWN_REFERENCE","Dropped item zone does not exist",{...ctx,actual:p.zoneId});dropped[event.id]=Object.freeze({id:event.id,entityId:p.entityId,itemId:p.itemId,quantity:p.quantity,zoneId:p.zoneId,sourceEventId:event.id,reason:p.reason});set(p.entityId,p.itemId,old.quantity-p.quantity,old.heldQuantity-p.quantity);}
+  return Object.freeze({...runtime,inventory:freezeMap(inventory),droppedItems:freezeMap(dropped),inventoryFacts:appendFact(runtime.inventoryFacts,event)});
 }
 
 function reduceCombatHealthEvent(
@@ -185,7 +204,11 @@ function reduceCombatHealthEvent(
   const combatFacts = appendFact(runtime.combatFacts, event);
   const combatantHealth = freezeMap({ ...runtime.combatantHealth, [targetId]: nextHealth });
   const combatantPosture = postureAfterLifecycle(runtime, targetId, nextHealth.lifecycle);
-  return Object.freeze({ ...runtime, combatFacts, combatantHealth, combatantPosture });
+  const enters = ["unconscious","stable","knocked-out"].includes(nextHealth.lifecycle.state), was = ["unconscious","stable","knocked-out"].includes(prior.lifecycle.state);
+  let inventory=runtime.inventory, droppedItems=runtime.droppedItems;
+  const held=Object.values(runtime.inventory).some((item)=>item.entityId===targetId && item.heldQuantity>0);
+  if(enters && !was && held){const zoneId=event.type==="DAMAGE_APPLIED"?event.payload.dropZoneId:undefined;if(zoneId===undefined||state.zones[zoneId]===undefined)throw new ReducerError("UNKNOWN_REFERENCE","Unconsciousness with held items requires a valid dropZoneId",{...context,actual:zoneId??"missing"});const dropped=dropHeldItemsOnUnconscious(runtime,targetId,zoneId,event.id);inventory=dropped.inventory;droppedItems=dropped.droppedItems;}
+  return Object.freeze({ ...runtime, combatFacts, combatantHealth, combatantPosture, inventory, droppedItems });
 }
 
 function reduceFirstAidEvent(
@@ -395,7 +418,9 @@ export function reduceEvent(state: CampaignProjection, event: GameEvent): Campai
     case "ITEM_GRANTED":
     case "ITEM_CONSUMED":
     case "ITEM_TRANSFERRED":
-      runtime = updateRuntime(runtime, "inventoryFacts", event);
+    case "ITEM_HELD":
+    case "ITEM_DROPPED":
+      runtime = reduceInventoryEvent(state, runtime, event);
       break;
 
     case "LEVEL_UP_APPLIED":

@@ -90,13 +90,15 @@ const events: Record<string, Record<string, unknown>> = {
   REACTION_WINDOW_CLOSED: { windowId: "window-1", resolutionOrder: ["entity-a"], declinedCandidateIds: [], timedOutCandidateIds: [] },
   PRONE_APPLIED: { entityId: "entity-b", sourceId: "entity-a", reason: "condition effect" },
   PRONE_REMOVED: { entityId: "entity-b", sourceId: "entity-a", reason: "stood up" },
+  ITEM_HELD: { entityId: "entity-b", itemId: "sword", quantity: 1 },
+  ITEM_DROPPED: { entityId: "entity-b", itemId: "sword", quantity: 1, zoneId: "zone-1", reason: "voluntary drop" },
 };
 
 test("fixture coverage exactly matches the closed command and event unions", () => {
   assert.deepEqual(Object.keys(commands).sort(), [...GAME_COMMAND_TYPES].sort());
   assert.deepEqual(Object.keys(events).sort(), [...GAME_EVENT_TYPES].sort());
   assert.equal(GAME_COMMAND_TYPES.length, 23);
-  assert.equal(GAME_EVENT_TYPES.length, 44);
+  assert.equal(GAME_EVENT_TYPES.length, 46);
 });
 
 test("every command variant accepts its valid payload and rejects missing/unknown fields", () => {

@@ -74,7 +74,7 @@ import { parseGameCommand, parseGameEvent, SUPPORTED_GAME_COMMAND_TYPES, SUPPORT
 test("closed command/event catalogues expose every initial discriminant",()=>{
   assert.equal(SUPPORTED_GAME_COMMAND_TYPES.length,23);
   assert.equal(new Set(SUPPORTED_GAME_COMMAND_TYPES).size,23);
-  assert.equal(SUPPORTED_GAME_EVENT_TYPES.length,44);
+  assert.equal(SUPPORTED_GAME_EVENT_TYPES.length,46);
   assert.equal(new Set(SUPPORTED_GAME_EVENT_TYPES).size,44);
 });
 test("typed command parser rejects unknown discriminants and malformed variant payloads",()=>{
