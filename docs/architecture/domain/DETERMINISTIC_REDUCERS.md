@@ -56,7 +56,7 @@ function reduceEvents(
 ): CampaignProjection;
 ```
 
-`CampaignRuntimeProjection` is a separately typed set of runtime indexes for event-managed facts not represented by the static campaign records: encounter turn/scheduler state, entity resource and inventory balances, active conditions and concentration, reaction windows, session membership, player experience preferences, and resolution records. It MUST use named maps/slices, not an untyped catch-all patch object.
+`CampaignRuntimeProjection` is a separately typed set of named indexes for event-managed facts not represented by the static campaign records. Step 1 establishes typed fact indexes for resolution, combat, resources/rests, encounters/conditions/concentration/reactions, inventory, progression, session/player preferences, configuration/migrations, and authority transitions. At initialization these indexes are empty; they retain typed committed event facts and do not yet interpret opaque nested payloads or calculate balances. Later reducer steps may add explicitly specified derived state (such as turn/scheduler state and resource/inventory balances) only where the event contracts support it. It MUST use named maps/slices, not an untyped catch-all patch object.
 
 The initial projection is created from validated canonical records and an explicit branch checkpoint. Reducers do not create missing base campaign/entity/content definitions from partial event payloads unless the event contract explicitly carries the complete record.
 
@@ -156,7 +156,7 @@ Errors are deterministic and contain safe structured context (event ID/type, exp
 
 ## 7. Test and acceptance plan
 
-- [ ] A validated initial projection fixture and typed runtime slices exist.
+- [x] A validated initial projection factory, checkpoint metadata, and named typed runtime fact indexes exist; derived mechanics remain unimplemented.
 - [ ] Every one of the 40 event variants has an explicit reducer branch.
 - [ ] Every branch has a valid transition test and relevant invalid-transition test.
 - [ ] Tests prove the input state and nested records are not mutated.
@@ -181,3 +181,13 @@ Nested payload semantics currently represented as opaque JSON (action intent, da
 4. Implement atomic ordered batch reduction.
 5. Add per-event transition, adversarial, immutability, and replay-equivalence tests.
 6. Run CI and record verified commit evidence.
+
+
+### Step 1 implementation record
+
+**Status:** Implemented / CI pending — owner approval pending.
+
+- `packages/domain/src/projection.ts` defines `CampaignProjection`, `CampaignRuntimeProjection`, typed event-fact slices, checkpoint/seed types, and `createInitialCampaignProjection`.
+- The factory re-parses supplied canonical records, validates campaign relationships and aggregate indexes, checks the selected branch/checkpoint, creates empty named runtime fact indexes, and returns a copied, deeply frozen projection.
+- `tests/contracts/domain.projection.test.ts` covers checkpoint handling, empty runtime slices, deep immutability/copy isolation, duplicate IDs, and index/checkpoint rejection.
+- This step does not implement event reducers or infer balances from opaque event payloads.
