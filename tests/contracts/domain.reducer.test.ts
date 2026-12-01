@@ -15,10 +15,14 @@ function initial(): CampaignProjection {
     campaign: {
       id: campaignId, name: "Reducer Test",
       rules: { profileId: asRulesProfileId("rules-2024"), profileVersion: "2024.1", dials: {} },
-      contentPacks: [], worldIds: [], adventureIds: [], entityIds: [], branchIds: [branchId],
+      contentPacks: [], worldIds: [], adventureIds: [], entityIds: ["entity-a" as never, "entity-b" as never], branchIds: [branchId],
       createdAt: at, updatedAt: at, schemaVersion: 1,
     },
-    worlds: [], adventures: [], locations: [], zones: [], scenes: [], encounters: [], entities: [],
+    worlds: [], adventures: [], locations: [], zones: [], scenes: [], encounters: [], entities: [
+      { identity: { id: "entity-a" as never, campaignId, name: "Source", kind: "character", tags: [], visibility: "party", createdAt: at, updatedAt: at }, profile: { id: "profile-a" as never, entityId: "entity-a" as never, characterRole: "non-player-character", data: {}, schemaVersion: 1 } },
+      { identity: { id: "entity-b" as never, campaignId, name: "Target", kind: "creature", tags: [], visibility: "party", createdAt: at, updatedAt: at }, profile: { id: "profile-b" as never, entityId: "entity-b" as never, data: {}, schemaVersion: 1 } },
+    ],
+    combatantHealth: [{ entityId: "entity-b" as never, maximumHitPoints: 10, currentHitPoints: 6, temporaryHitPoints: 2 }],
     branches: [{ id: branchId, campaignId, name: "main", headSequence: 100, createdAt: at, schemaVersion: 1 }],
     checkpoint: { branchId, sequence: 0, authorityEpoch: 1, configRevision: 1, rulesetVersion: "2024.1" },
   });
@@ -35,6 +39,10 @@ function event(type: GameEvent["type"], sequence = 1): GameEvent {
   } else if (type === "CAMPAIGN_CONFIG_CHANGED") {
     configRevision = 2;
     payload = { previousRevision: 1, configRevision: 2, changes: {}, effectiveAt: at };
+  } else if (type === "DAMAGE_APPLIED") {
+    payload = { sourceId: "entity-a", targetId: "entity-b", packets: [{ damageType: "slashing", amountAfterMitigation: 4 }], totalAfterMitigation: 4, hpLost: 2, tempHpLost: 2 };
+  } else if (type === "HEALING_APPLIED") {
+    payload = { sourceId: "entity-a", targetId: "entity-b", requestedAmount: 5, hpGained: 4 };
   } else if (type === "CONTENT_MIGRATION_APPLIED") {
     rulesetVersion = "2025.1";
     payload = { migrationId: "migration-1", fromVersion: "2024.1", toVersion: "2025.1", affectedRecordIds: [] };
@@ -244,4 +252,54 @@ test("authority and configuration transitions reject stale and non-monotonic met
   } as GameEvent;
   assert.throws(() => reduceEvent(current, badMigration), /target version/);
   assert.equal(current.headSequence, 0);
+});
+
+test("damage reducer consumes temporary HP first and then current HP using recorded deltas", () => {
+  const current = initial();
+  const next = reduceEvent(current, event("DAMAGE_APPLIED"));
+  assert.deepEqual(next.runtime.combatantHealth["entity-b"], {
+    entityId: "entity-b", maximumHitPoints: 10, currentHitPoints: 4, temporaryHitPoints: 0,
+  });
+  assert.equal(Object.keys(next.runtime.combatFacts).length, 1);
+  assert.equal(current.runtime.combatantHealth["entity-b"]?.currentHitPoints, 6);
+  assert.equal(current.runtime.combatantHealth["entity-b"]?.temporaryHitPoints, 2);
+});
+
+test("healing reducer applies only the actual HP gain and caps at maximum HP", () => {
+  const current = initial();
+  const next = reduceEvent(current, event("HEALING_APPLIED"));
+  assert.equal(next.runtime.combatantHealth["entity-b"]?.currentHitPoints, 10);
+  assert.equal(next.runtime.combatantHealth["entity-b"]?.temporaryHitPoints, 2);
+});
+
+test("health reducers reject missing references and inconsistent actual deltas", () => {
+  const current = initial();
+  const damage = event("DAMAGE_APPLIED");
+  const impossible = { ...damage, payload: { ...damage.payload, hpLost: 3 } } as GameEvent;
+  assert.throws(() => reduceEvent(current, impossible), (error: unknown) => {
+    assert.equal((error as { code?: string }).code, "INVALID_TRANSITION");
+    return true;
+  });
+  const missingTarget = { ...damage, payload: { ...damage.payload, targetId: "unknown" } } as GameEvent;
+  assert.throws(() => reduceEvent(current, missingTarget), (error: unknown) => {
+    assert.equal((error as { code?: string }).code, "UNKNOWN_REFERENCE");
+    return true;
+  });
+  const missingSource = { ...damage, payload: { ...damage.payload, sourceId: "unknown" } } as GameEvent;
+  assert.throws(() => reduceEvent(current, missingSource), (error: unknown) => {
+    assert.equal((error as { code?: string }).code, "UNKNOWN_REFERENCE");
+    return true;
+  });
+  assert.equal(current.headSequence, 0);
+  assert.equal(current.runtime.combatantHealth["entity-b"]?.currentHitPoints, 6);
+});
+
+test("health reducer batches are atomic when a later health transition is invalid", () => {
+  const current = initial();
+  const first = event("DAMAGE_APPLIED", 1);
+  const second = { ...event("HEALING_APPLIED", 2), payload: { ...event("HEALING_APPLIED", 2).payload, hpGained: 5 } } as GameEvent;
+  assert.throws(() => reduceEvents(current, [first, second]), /does not match/);
+  assert.equal(current.headSequence, 0);
+  assert.equal(current.runtime.combatantHealth["entity-b"]?.currentHitPoints, 6);
+  assert.equal(Object.keys(current.runtime.combatFacts).length, 0);
 });
