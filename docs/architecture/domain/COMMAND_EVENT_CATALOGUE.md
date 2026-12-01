@@ -1,8 +1,8 @@
 # Phase 0 — Command and Event Catalogue
 
 **Document ID:** RPG-COMMAND-EVENT-001  
-**Version:** 0.2.0  
-**Status:** Closed TypeScript contracts and payload validators implemented — verification and owner approval pending  
+**Version:** 0.3.0  
+**Status:** Closed TypeScript contracts and payload validators implemented — CI verification pending; owner approval pending  
 **Scope:** Canonical command intents, event facts, command outcomes, ordering, and transaction rules. This document does not implement rules resolution or runtime schemas.
 
 ## 1. Purpose and authority
@@ -238,7 +238,7 @@ This catalogue intentionally does not define:
 - Full initiative, movement cost, range-band, cover, line-of-effect, AoE, and opportunity-attack calculations.
 - Full reaction trigger registry and simultaneous-choice policy.
 - Authentication protocol, invite credential storage, multiplayer membership authority, and authority lease implementation.
-- Runtime schemas, validators, reducer implementations, persistence DTOs, and migrations.
+- Detailed nested schemas for content-specific payloads, reducer implementations, persistence DTOs, and migrations.
 - Branch merge (branch creation/forking is supported; merge is not implied).
 
 These are follow-on contracts or rules-engine work; they must not be silently inferred from this catalogue.
@@ -253,13 +253,13 @@ These are follow-on contracts or rules-engine work; they must not be silently in
 - [x] Generic patch commands/events are prohibited.
 - [ ] Owner approves command/event names and payload contracts.
 - [x] TypeScript discriminated unions and per-variant runtime payload schemas are implemented.
-- [ ] Exhaustive reducers and golden replay tests pass.
+- [x] Every initial command/event variant has a valid-payload fixture plus missing-field and unknown-field rejection tests.\n- [ ] Exhaustive reducers and golden replay tests pass.
 
-**Current status:** The initial 23 command variants and 40 event variants now have closed TypeScript discriminants and fail-closed runtime payload parsers. TypeScript/CI verification and owner approval remain open. Reducers and golden replay tests remain deferred.
+**Current status:** The initial 23 command variants and 40 event variants now have closed TypeScript discriminants and fail-closed runtime payload parsers. Per-variant runtime parsers and adversarial fixture coverage are implemented; the configured CI run is the verification gate. Owner approval remains open. Reducers and golden replay tests remain deferred.
 
 ## 10. Initial TypeScript contract implementation
 
-The initial catalogue is represented by `GameCommand` / `CommandPayloads` and `GameEvent` / `EventPayloads` in the domain package. The exported discriminant registries contain 23 commands and 40 events. `parseGameCommand` and `parseGameEvent` first validate the common envelope, then reject unknown discriminants, unexpected payload keys, missing required fields, invalid primitive/array shapes, and the catalogue's explicitly constrained enum and monotonicity cases.
+The initial catalogue is represented by `GameCommand` / `CommandPayloads` and `GameEvent` / `EventPayloads` in the domain package. The exported discriminant registries contain 23 commands and 40 events. `parseGameCommand` and `parseGameEvent` first validate the common envelope, then reject unknown discriminants, unexpected payload keys, missing required fields, invalid primitive/array shapes, and the catalogue's explicitly constrained enum and monotonicity cases. Optional payload fields are allow-listed per discriminant; a field optional on one variant is not accepted on another. The closed-contract test suite contains fixtures for all 23 command and 40 event variants and checks valid payload acceptance plus missing/unknown field rejection.
 
 The payload types intentionally use opaque JSON for catalogue fields whose detailed rules/content schema is deferred (for example action intent, condition instances, damage packets, and configuration maps). This closes the outer operation vocabulary and payload field shape; it does not claim to define all game-specific nested data semantics. Invite credentials are accepted only as command input and are not represented in any event payload.
 
