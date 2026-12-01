@@ -72,7 +72,7 @@ function dropHeldItemsOnUnconscious(runtime: CampaignRuntimeProjection, entityId
   return {inventory:freezeMap(inventory),droppedItems:freezeMap(droppedItems)};
 }
 function reduceInventoryEvent(state: CampaignProjection, runtime: CampaignRuntimeProjection, event: Extract<GameEvent,{readonly type:"ITEM_GRANTED"|"ITEM_CONSUMED"|"ITEM_TRANSFERRED"|"ITEM_HELD"|"ITEM_DROPPED"}>): CampaignRuntimeProjection {
-  const p=event.payload, ctx={eventId:event.id,eventType:event.type,campaignId:event.campaignId,branchId:event.branchId};
+  const p=event.payload as unknown as {entityId:string;sourceId:string;fromEntityId:string;toEntityId:string;itemId:string;quantity:number;zoneId:string;reason:string}, ctx={eventId:event.id,eventType:event.type,campaignId:event.campaignId,branchId:event.branchId};
   const entity=(id:string)=>{if(state.entities[id]===undefined)throw new ReducerError("UNKNOWN_REFERENCE","Inventory event references an unknown entity",{...ctx,actual:id});};
   const inventory:Record<string,InventoryItemState>={...runtime.inventory}, dropped:Record<string,DroppedItemState>={...runtime.droppedItems};
   const set=(owner:string,item:string,qty:number,held:number)=>{const k=inventoryKey(owner,item);if(qty===0)delete inventory[k];else inventory[k]=Object.freeze({entityId:owner,itemId:item,quantity:qty,heldQuantity:held});};
