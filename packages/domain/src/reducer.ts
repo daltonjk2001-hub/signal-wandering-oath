@@ -171,7 +171,7 @@ function reduceDeathSaveEvent(
     throw new ReducerError("INVALID_TRANSITION", "Death saves require an unconscious combatant at 0 HP using the death-save policy", { ...context });
   }
   const roll = runtime.resolutionFacts[rollEventId];
-  if (roll === undefined || roll.type !== "DICE_ROLLED" || roll.payload.faces.length !== 1 || roll.payload.faces[0] !== d20) {
+  if (roll === undefined || roll.type !== "DICE_ROLLED" || roll.payload.purpose !== "death-save" || roll.payload.formula !== "1d20" || roll.payload.faces.length !== 1 || roll.payload.faces[0] !== d20 || !event.causedByEventIds.includes(rollEventId as never)) {
     throw new ReducerError("UNKNOWN_REFERENCE", "Death save must reference a committed single-d20 roll with the same face", { ...context, actual: rollEventId });
   }
 
@@ -219,7 +219,7 @@ function reduceStabilizedEvent(
   if (prior.currentHitPoints !== 0 || prior.lifecycle.state !== "unconscious" ||
       method !== "medicine" || resolution === undefined || resolution.type !== "CHECK_RESOLVED" ||
       resolution.payload.actorEntityId !== sourceId || resolution.payload.targetEntityId !== entityId ||
-      resolution.payload.ability.toLowerCase() !== "wisdom" || resolution.payload.outcome.toLowerCase() !== "success") {
+      resolution.payload.ability.toLowerCase() !== "wisdom" || resolution.payload.dc !== 10 || resolution.payload.total < 10 || resolution.payload.outcome.toLowerCase() !== "success" || !event.causedByEventIds.includes(resolutionEventId as never)) {
     throw new ReducerError("INVALID_TRANSITION", "Stabilization requires an unconscious 0-HP target and a committed successful Wisdom check by the source against that target", { ...context });
   }
   const combatFacts = appendFact(runtime.combatFacts, event);
