@@ -37,6 +37,7 @@ A game entity has exactly one stable `EntityId` and one shared identity record. 
 - `kind: "creature"` pairs with exactly one `CreatureProfile`.
 - Control/ownership is not a separate identity. A player character may reference its owning `PlayerId`; NPCs and creatures do not acquire a player owner merely because they are actors.
 - The profile references the shared `EntityId`; the runtime validator must enforce that it matches the enclosing identity.
+- A player-character profile requires an owning `PlayerId`; a non-player-character profile cannot carry one.
 - This baseline does not support simultaneous character and creature profiles on one entity. Profile conversion/migration is deferred.
 
 This is the project's shared-identity design. It intentionally does not copy the founding specification's separate PC/NPC/monster identity hierarchy verbatim; those are represented as character-role and creature-profile distinctions under one entity identity.
@@ -70,7 +71,7 @@ Parent IDs on child records express ownership and must resolve to the same campa
 | Location | Fictional place in a world | Belongs to a world; indexes named zones |
 | Zone | Named tactical area | Belongs to a location; connects to adjacent zones |
 | Scene | Dramatic/exploration context | Belongs to an adventure; indexes encounters |
-| Encounter | Bounded tactical/rules-resolution context | Belongs to a scene; includes participants and their zones |
+| Encounter | Bounded tactical/rules-resolution context | Belongs to a scene; includes participants, their zones, and engagement relationships |
 | Engagement | Explicit tactical relationship | Connects two encounter participants |
 | Command | Request to attempt a state transition | Scoped to campaign, branch, expected sequence, and authority epoch |
 | Domain event | Immutable fact emitted after validation/resolution | Ordered within a campaign branch |
@@ -92,6 +93,7 @@ Parent IDs on child records express ownership and must resolve to the same campa
 9. A character-kind identity has exactly one character profile and no creature profile; a creature-kind identity has exactly one creature profile and no character profile.
 10. The profile's `entityId` must equal its enclosing identity ID. A profile cannot silently create a second entity.
 11. Encounter participants and their assigned zones must belong to the encounter's campaign and scene context.
+12. Every engagement endpoint must identify two distinct participants in the same encounter; an engagement cannot connect an entity to itself.
 
 ### 5.2 Canonical state and history
 
