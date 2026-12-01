@@ -1,23 +1,20 @@
 # Phase 0 — TypeScript Contract Validation
 
 **Document ID:** RPG-CONTRACT-VALIDATION-001  
-**Version:** 0.2.0  
-**Status:** Runtime validators and contract tests implemented — CI verification pending
+**Version:** 0.3.0  
+**Status:** Closed command/event contracts and runtime parsers implemented — verification pending
 
 ## 1. Purpose
 
-Establish the smallest repeatable TypeScript project setup that compiles the current domain contracts under strict checking and exercises representative contract fixtures.
+Establish strict TypeScript contracts and repeatable runtime validation for the current domain model and the initial closed command/event catalogue.
 
 ## 2. Project configuration
 
 - Node.js 20 or newer.
-- TypeScript 5.9.3, pinned in `package.json`.
-- `@types/node` 22.19.1, pinned in `package.json`.
-- CommonJS output targeting ES2022 for the initial Node built-in test runner.
+- TypeScript 5.9.3 and `@types/node` 22.19.1.
+- CommonJS output targeting ES2022 for the Node built-in test runner.
 - Strict TypeScript checking, including `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`.
-- No runtime test framework dependency; tests use `node:test` and `node:assert/strict`.
-
-Commands:
+- Tests use `node:test` and `node:assert/strict`.
 
 ```sh
 npm install
@@ -25,46 +22,39 @@ npm run typecheck
 npm test
 ```
 
-`npm test` compiles all included TypeScript and then runs the emitted tests with Node's built-in test runner.
+## 3. Existing domain contract coverage
 
-## 3. Initial coverage
+`tests/contracts/domain.contract.test.ts` provides compile-time branded-ID separation, discriminated entity/profile pairing, readonly record checks, and representative campaign, command-envelope, event, and branch-fork fixtures.
 
-`tests/contracts/domain.contract.test.ts` provides:
+## 4. Runtime validation
 
-- Compile-time branded-ID separation (`WorldId` is not assignable to `CampaignId`).
-- Compile-time discriminated entity/profile pairing.
-- Compile-time readonly record check.
-- Representative shared entity/player-character fixture.
-- Flexible campaign fixture with no active adventure.
-- Command envelope fixture carrying branch sequence, authority epoch, issuer, and idempotency key.
-- Domain event fixture carrying sequence, command provenance, and causal references.
-- Branch fork fixture rooted in source history.
-- Runtime assertions over the representative fixtures.
+`packages/domain/src/runtime-validation.ts` provides strict parsers for the current domain records: `GameEntity`, `Campaign`, `World`, `Adventure`, `Location`, `Zone`, `Scene`, `Encounter`, `Branch`, the broad command/event envelopes, and `BranchFork`. It rejects unknown object properties, malformed identifiers, invalid timestamps, unsafe/non-finite or oversized JSON, invalid enum/range values, reference mismatches, and selected cross-record invariants.
 
-The `@ts-expect-error` checks intentionally fail the build if an invalid assignment unexpectedly becomes legal.
+The closed operation boundary adds:
+- `GameCommand` and `CommandPayloads`: 23 named command variants.
+- `GameEvent` and `EventPayloads`: 40 named event variants.
+- `GAME_COMMAND_TYPES` / `GAME_EVENT_TYPES`: exported runtime discriminant registries.
+- `parseGameCommand` / `parseGameEvent`: strict common-envelope and per-variant payload validation, rejecting unknown discriminants with stable `UNKNOWN_COMMAND` / `UNKNOWN_EVENT` codes.
+- Adversarial tests for unknown variants, unknown payload properties, malformed array shapes, system-command authority, and selected event invariants.
 
-## 4. Runtime validation added\n\n`packages/domain/src/runtime-validation.ts` provides dependency-free, strict parsers for the current `GameEntity`, `Campaign`, `World`, `Adventure`, `Location`, `Zone`, `Scene`, `Encounter`, `Branch`, `CommandEnvelope`, `DomainEvent`, and `BranchFork` contracts. It rejects unknown object properties, malformed identifiers, invalid timestamps, unsafe/non-finite JSON values, oversized/deep JSON, invalid enum values, invalid numeric ranges, profile/entity mismatches, invalid issuer combinations, invalid engagement endpoints, and invalid branch-fork metadata.\n\n`validateCampaignRelationships` checks campaign/world/adventure index agreement, campaign ownership, world references, and the single-active-adventure invariant across supplied records. Parsers return the validated input typed as the corresponding domain contract; they do not authorize commands, resolve game rules, validate content-pack definitions, or replace authentication/permission checks. Callers must invoke them at every untrusted boundary.\n\nThe ID wire format is deliberately limited to a safe 1–128 character namespace-neutral token (`A-Z`, `a-z`, digits, `.`, `_`, `:`, `-`); the project has not adopted UUID-only IDs. Date-times require an ISO-8601 timestamp with an explicit timezone.\n\n## 5. Coverage boundaries
+The payload contract is deliberately bounded by the catalogue's level of detail. Opaque JSON remains for nested structures whose full domain semantics are deferred (including free-form action intent, damage packets, condition instances, and configuration maps). These contracts do not authorize an issuer or execute game rules. The legacy broad envelope interfaces remain for transport compatibility; untrusted input must pass through the closed parsers before entering the deterministic core.
 
-The runtime validators cover the current TypeScript domain interfaces; they are not complete application-boundary validation.
+## 5. Coverage boundaries
 
-Not yet covered or implemented:
+Not implemented by this task:
+- Exhaustive event reducers, deterministic command execution, action economy, dice/rules resolution, or golden replay tests.
+- Full nested schemas for content-defined abilities, items, spells, monsters, condition instances, damage packets, or action-intent grammar.
+- AI proposal schemas, content-pack manifests, imported-save DTOs, serialized ledger-entry unions, authentication, or authorization.
+- IndexedDB persistence, migration execution, or end-to-end browser/worker/AI/multiplayer tests.
 
-- Runtime parsing/validation for AI proposal variants, content-pack manifests, imported-save DTOs, and serialized ledger entry unions.
-- The full closed `GameCommand` and `GameEvent` discriminated unions described in the command/event catalogue.
-- Pure event reducers, deterministic rules execution, persistence adapters, IndexedDB transactions, replay, or migration behavior.
-- End-to-end browser, worker, AI-provider, or multiplayer tests.
-- Package dependency-boundary enforcement and generated lockfile reproducibility.
+These remain separate tasks; schema presence alone does not prove end-to-end feature behavior.
 
-The current `CommandEnvelope.type` remains a string transport scaffold as documented in the command/event catalogue. This task does not silently claim the deferred catalogue implementation is complete.
+## 6. Verification and approval status
 
-## 6. Verification status
+- TypeScript discriminated unions: **Implemented / verification pending**
+- Per-variant runtime payload parsers: **Implemented / verification pending**
+- Adversarial tests: **Added / execution pending**
+- Strict compilation and CI: **Not yet verified for this change set**
+- Owner approval of the catalogue names and payload contracts: **Pending**
 
-The configuration and tests have been added to the repository. They have not been executed in a checked-out Node environment in this task. Therefore:
-
-- Configuration: **Added**
-- Test cases: **Added**
-- Strict compilation: **Not yet verified**
-- Runtime test result: **Not yet verified**
-- Owner approval: **Pending**
-
-A passing CI or local run is required before marking the contracts verified.
+The prior CI success for the baseline does not verify this new commit set. Verification must correspond to the exact final source commit.
