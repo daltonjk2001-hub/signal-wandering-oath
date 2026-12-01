@@ -144,3 +144,113 @@ export function validateCampaignRelationships(input: {
   const active=adventures.filter(x=>x.status==="active");
   if(campaign.activeAdventureId===undefined ? active.length!==0 : active.length!==1 || active[0]?.id!==campaign.activeAdventureId) fail("$.campaign.activeAdventureId","Must identify the only active adventure, or be absent when none is active","INVARIANT_VIOLATION");
 }
+
+import type { GameCommand, GameCommandType, CommandPayloads } from "./command";
+import type { GameEvent, GameEventType, EventPayloads } from "./event";
+
+type FieldKind = "id" | "string" | "number" | "boolean" | "json" | "ids" | "jsonArray";
+type PayloadSchema = Readonly<Record<string, FieldKind>>;
+const COMMAND_SCHEMAS: Readonly<Record<GameCommandType, PayloadSchema>> = {
+  SUBMIT_ACTION:{actorEntityId:"id",intent:"json"}, MOVE:{actorEntityId:"id",destinationZoneId:"id",pathZoneIds:"ids"},
+  ATTACK:{actorEntityId:"id",targetEntityId:"id",abilityId:"id",mode:"string"},
+  USE_ABILITY:{actorEntityId:"id",abilityId:"id",targetEntityIds:"ids",targetZoneIds:"ids"},
+  USE_ITEM:{actorEntityId:"id",itemId:"id",targetEntityIds:"ids",quantity:"number"},
+  REACTION_CHOICE:{actorEntityId:"id",windowId:"id",candidateId:"id",choice:"string"},
+  END_TURN:{actorEntityId:"id",turnId:"id"}, REST:{actorEntityId:"id",restType:"string",durationMinutes:"number"},
+  LEVEL_UP_CHOICE:{actorEntityId:"id",targetLevel:"number",choiceId:"id",selectedValue:"json"},
+  OPEN_SCENE:{sceneId:"id"}, CLOSE_SCENE:{sceneId:"id",outcome:"string"},
+  START_ENCOUNTER:{encounterId:"id",participants:"jsonArray"}, END_ENCOUNTER:{encounterId:"id",outcome:"string"},
+  SET_PARTICIPANT_ZONE:{encounterId:"id",entityId:"id",zoneId:"id"},
+  CONFIGURE_CAMPAIGN:{changes:"json",effectiveAt:"string"}, UPDATE_PLAYER_EXPERIENCE:{playerId:"id",preferences:"json"},
+  JOIN_SESSION:{playerId:"id",inviteCredential:"string"}, LEAVE_SESSION:{playerId:"id"},
+  CREATE_BRANCH:{sourceBranchId:"id",sourceSequence:"number",name:"string"}, SWITCH_BRANCH:{branchId:"id"},
+  RESOLVE_REACTION_TIMEOUT:{windowId:"id",timedOutCandidateIds:"ids"},
+  ADVANCE_ENCOUNTER_SCHEDULER:{encounterId:"id",schedulerToken:"string"},
+  APPLY_CONTENT_MIGRATION:{migrationId:"id",fromVersion:"string",toVersion:"string"},
+};
+const EVENT_SCHEMAS: Readonly<Record<GameEventType, PayloadSchema>> = {
+  DICE_ROLLED:{rollId:"id",purpose:"string",formula:"string",seedReference:"string",faces:"jsonArray",modifiers:"jsonArray",total:"number"},
+  CHECK_RESOLVED:{actorEntityId:"id",ability:"string",skillId:"id",dc:"number",total:"number",margin:"number",outcome:"string",rollId:"id"},
+  CONTEST_RESOLVED:{initiatorId:"id",defenderId:"id",totals:"json",winnerId:"id",rollIds:"ids"},
+  ATTACK_RESOLVED:{attackerId:"id",targetId:"id",abilityId:"id",hit:"boolean",critical:"boolean",attackTotal:"number",targetAC:"number",rollId:"id"},
+  DAMAGE_APPLIED:{sourceId:"id",targetId:"id",packets:"jsonArray",totalAfterMitigation:"number",hpLost:"number",tempHpLost:"number"},
+  HEALING_APPLIED:{sourceId:"id",targetId:"id",requestedAmount:"number",hpGained:"number",tempHpChanged:"number"},
+  ENTITY_DEFEATED:{entityId:"id",causeEventId:"id",defeatedState:"json"}, ENTITY_STABILIZED:{entityId:"id",sourceId:"id",method:"string"},
+  RESOURCE_SPENT:{entityId:"id",resourceId:"id",amount:"number",remaining:"number"},
+  RESOURCE_RESTORED:{entityId:"id",resourceId:"id",amount:"number",remaining:"number",reason:"string"},
+  ENTITY_MOVED:{encounterId:"id",entityId:"id",fromZoneId:"id",toZoneId:"id",traversedZoneIds:"ids"},
+  ENGAGEMENT_STARTED:{engagementId:"id",encounterId:"id",entityA:"id",entityB:"id",reason:"string"},
+  ENGAGEMENT_ENDED:{engagementId:"id",encounterId:"id",reason:"string"},
+  ENCOUNTER_STARTED:{encounterId:"id",participantIds:"ids",initiativeOrder:"ids",round:"number"},
+  TURN_STARTED:{encounterId:"id",actorId:"id",turnId:"id",round:"number"}, TURN_ENDED:{encounterId:"id",actorId:"id",turnId:"id",round:"number"},
+  ENCOUNTER_ENDED:{encounterId:"id",outcome:"string"}, CONDITION_APPLIED:{conditionInstance:"json"},
+  CONDITION_SUPPRESSED:{conditionId:"id",suppressorId:"id",reason:"string"},
+  CONDITION_REACTIVATED:{conditionId:"id",reason:"string"}, CONDITION_EXPIRED:{conditionId:"id",reason:"string"},
+  CONDITION_REMOVED:{conditionId:"id",removerId:"id",reason:"string"},
+  CONCENTRATION_STARTED:{entityId:"id",concentrationId:"id",effectId:"id"},
+  CONCENTRATION_BROKEN:{entityId:"id",concentrationId:"id",reason:"string",causeEventId:"id"},
+  ITEM_GRANTED:{entityId:"id",itemId:"id",quantity:"number",sourceId:"id"},
+  ITEM_CONSUMED:{entityId:"id",itemId:"id",quantity:"number",reason:"string"},
+  ITEM_TRANSFERRED:{fromEntityId:"id",toEntityId:"id",itemId:"id",quantity:"number"},
+  REST_COMPLETED:{entityId:"id",restType:"string",elapsedMinutes:"number",recoveredResourceIds:"ids"},
+  LEVEL_UP_APPLIED:{entityId:"id",fromLevel:"number",toLevel:"number",selectedChoices:"jsonArray"},
+  CAMPAIGN_CONFIG_CHANGED:{previousRevision:"number",configRevision:"number",changes:"json",effectiveAt:"string"},
+  PLAYER_EXPERIENCE_UPDATED:{playerId:"id",preferences:"json"}, SCENE_OPENED:{sceneId:"id"},
+  SCENE_CLOSED:{sceneId:"id",outcome:"string"},
+  BRANCH_CREATED:{branchId:"id",sourceBranchId:"id",sourceSequence:"number"},
+  SESSION_MEMBER_JOINED:{playerId:"id",membershipRole:"string"}, SESSION_MEMBER_LEFT:{playerId:"id",reason:"string"},
+  CONTENT_MIGRATION_APPLIED:{migrationId:"id",fromVersion:"string",toVersion:"string",affectedRecordIds:"ids"},
+  AUTHORITY_EPOCH_CHANGED:{previousEpoch:"number",newEpoch:"number",checkpointSequence:"number",newAuthorityId:"id"},
+  REACTION_WINDOW_OPENED:{windowId:"id",triggerEventId:"id",eligibleCandidateIds:"ids",deadline:"string",resolutionPolicy:"string"},
+  REACTION_WINDOW_CLOSED:{windowId:"id",resolutionOrder:"ids",declinedCandidateIds:"ids",timedOutCandidateIds:"ids"},
+};
+function validatePayload(value: unknown, path: string, schema: PayloadSchema, refinements?: (o: RecordValue) => void): void {
+  const required=Object.keys(schema);
+  const optional = path.includes("GameCommand") ? ["mode","targetZoneIds","quantity"] : ["skillId","tempHpChanged","causeEventId"];
+  const o=record(value,path,required,optional);
+  for (const [key,kind] of Object.entries(schema)) {
+    if (o[key] === undefined && optional.includes(key)) continue;
+    const p=path+"."+key, v=o[key];
+    if(kind==="id") id(v,p);
+    else if(kind==="string") str(v,p);
+    else if(kind==="number") { if(typeof v!=="number" || !Number.isFinite(v)) fail(p,"Expected finite number"); }
+    else if(kind==="boolean") bool(v,p);
+    else if(kind==="json") json(v,p);
+    else if(kind==="ids") idArray(v,p);
+    else if(kind==="jsonArray") array(v,p,(x,q)=>json(x,q));
+  }
+  refinements?.(o);
+}
+export function parseGameCommand(value: unknown): GameCommand {
+  parseCommandEnvelope(value);
+  const o=value as RecordValue;
+  if(typeof o.type!=="string" || !Object.prototype.hasOwnProperty.call(COMMAND_SCHEMAS,o.type)) fail("$.type","Unknown command type","UNKNOWN_COMMAND");
+  const type=o.type as GameCommandType;
+  validatePayload(o.payload,"$.GameCommand.payload",COMMAND_SCHEMAS[type],(p)=>{
+    if(type==="REACTION_CHOICE") oneOf(p.choice,"$.payload.choice",["accept","decline"] as const);
+    if(type==="REST") { oneOf(p.restType,"$.payload.restType",["short","long"] as const); integer(p.durationMinutes,"$.payload.durationMinutes",1); }
+    if(type==="CONFIGURE_CAMPAIGN") oneOf(p.effectiveAt,"$.payload.effectiveAt",["immediate","nextScene","nextEncounter"] as const);
+    if(type==="START_ENCOUNTER") array(p.participants,"$.payload.participants",(x,q)=>{const v=record(x,q,["entityId","zoneId"]);id(v.entityId,q+".entityId");id(v.zoneId,q+".zoneId");});
+    if(type==="LEVEL_UP_CHOICE") integer(p.targetLevel,"$.payload.targetLevel",2,20);
+    if(type==="USE_ITEM" && p.quantity!==undefined) integer(p.quantity,"$.payload.quantity",1);
+  });
+  const authority=(o.issuer as RecordValue).authority;
+  if((type==="RESOLVE_REACTION_TIMEOUT"||type==="ADVANCE_ENCOUNTER_SCHEDULER"||type==="APPLY_CONTENT_MIGRATION") && authority!=="system") fail("$.issuer.authority","This command requires system authority","FORBIDDEN");
+  if((type==="JOIN_SESSION"||type==="LEAVE_SESSION"||type==="CREATE_BRANCH"||type==="SWITCH_BRANCH"||type==="CONFIGURE_CAMPAIGN"||type==="SET_PARTICIPANT_ZONE") && authority==="player") fail("$.issuer.authority","This command requires host or system authority","FORBIDDEN");
+  return value as GameCommand;
+}
+export function parseGameEvent(value: unknown): GameEvent {
+  parseDomainEvent(value);
+  const o=value as RecordValue;
+  if(typeof o.type!=="string" || !Object.prototype.hasOwnProperty.call(EVENT_SCHEMAS,o.type)) fail("$.type","Unknown event type","UNKNOWN_EVENT");
+  const type=o.type as GameEventType;
+  validatePayload(o.payload,"$.GameEvent.payload",EVENT_SCHEMAS[type],(p)=>{
+    if(type==="REST_COMPLETED") oneOf(p.restType,"$.payload.restType",["short","long"] as const);
+    if(type==="ATTACK_RESOLVED") { bool(p.hit,"$.payload.hit"); bool(p.critical,"$.payload.critical"); }
+    if(type==="DICE_ROLLED") { array(p.faces,"$.payload.faces",(x,q)=>integer(x,q,1)); }
+    if(type==="CAMPAIGN_CONFIG_CHANGED" && (p.configRevision as number)<=(p.previousRevision as number)) fail("$.payload.configRevision","Must exceed previous revision","INVARIANT_VIOLATION");
+    if(type==="AUTHORITY_EPOCH_CHANGED" && (p.newEpoch as number)<=(p.previousEpoch as number)) fail("$.payload.newEpoch","Must increase authority epoch","INVARIANT_VIOLATION");
+    if(type==="LEVEL_UP_APPLIED" && (p.toLevel as number)<=(p.fromLevel as number)) fail("$.payload.toLevel","Must exceed prior level","INVARIANT_VIOLATION");
+  });
+  return value as GameEvent;
+}
