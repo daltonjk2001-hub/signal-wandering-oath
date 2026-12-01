@@ -154,6 +154,20 @@ test("damage and healing payloads enforce typed, internally consistent amounts",
   assert.throws(() => parseGameEvent({ ...eventBase, type: "DAMAGE_APPLIED", payload: {
     ...damage, packets: [{ damageType: "slashing", amountAfterMitigation: 4, unexpected: true }],
   } }), DomainValidationError);
+  assert.doesNotThrow(() => parseGameEvent({ ...eventBase, type: "DAMAGE_APPLIED", payload: {
+    ...damage, zeroHpOutcome: "unconscious",
+  } }));
+  assert.doesNotThrow(() => parseGameEvent({ ...eventBase, type: "DAMAGE_APPLIED", payload: {
+    ...damage, zeroHpOutcome: "dead", zeroHpReason: "massive-damage",
+  } }));
+  assert.throws(() => parseGameEvent({ ...eventBase, type: "DAMAGE_APPLIED", payload: {
+    ...damage, zeroHpOutcome: "dead",
+  } }), DomainValidationError);
+  assert.throws(() => parseGameEvent({ ...eventBase, type: "DAMAGE_APPLIED", payload: {
+    ...damage, zeroHpOutcome: "unconscious", zeroHpReason: "massive-damage",
+  } }), DomainValidationError);
+  const { critical: _critical, ...missingCritical } = damage;
+  assert.throws(() => parseGameEvent({ ...eventBase, type: "DAMAGE_APPLIED", payload: missingCritical }), DomainValidationError);
   const healing = events.HEALING_APPLIED!;
   assert.doesNotThrow(() => parseGameEvent({ ...eventBase, type: "HEALING_APPLIED", payload: healing }));
   assert.throws(() => parseGameEvent({ ...eventBase, type: "HEALING_APPLIED", payload: {
