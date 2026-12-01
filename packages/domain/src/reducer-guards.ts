@@ -10,7 +10,8 @@ export type ReducerErrorCode =
   | "AUTHORITY_EPOCH_MISMATCH"
   | "CONFIG_REVISION_MISMATCH"
   | "RULESET_VERSION_MISMATCH"
-  | "INVALID_TRANSITION";
+  | "INVALID_TRANSITION"
+  | "UNKNOWN_REFERENCE";
 
 export interface ReducerErrorContext {
   readonly eventId?: EventId;
