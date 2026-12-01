@@ -130,13 +130,15 @@ test("reducer stores a deep-frozen copy of event facts, not caller-owned payload
   } as unknown as GameEvent;
   const next = reduceEvent(current, source);
   const stored = next.runtime.resolutionFacts[source.id];
+  assert.ok(stored);
   assert.ok(Object.isFrozen(stored));
-  assert.ok(Object.isFrozen(stored.payload));
-  assert.ok(Object.isFrozen(stored.payload.faces));
+  const storedPayload = stored.payload as unknown as { readonly faces: readonly number[]; readonly total: number };
+  assert.ok(Object.isFrozen(storedPayload));
+  assert.ok(Object.isFrozen(storedPayload.faces));
   faces[0] = 99;
   (source.payload as unknown as { total: number }).total = -1;
-  assert.deepEqual(stored.payload.faces, [4, 6]);
-  assert.equal(stored.payload.total, 11);
+  assert.deepEqual(storedPayload.faces, [4, 6]);
+  assert.equal(storedPayload.total, 11);
 });
 
 test("reducer rejects adversarial envelope mismatches before producing a projection", () => {
