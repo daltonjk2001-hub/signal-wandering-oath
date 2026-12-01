@@ -1,8 +1,8 @@
 # Phase 1 — Semantic Gameplay Projection
 
 **Document ID:** RPG-RULES-001  
-**Version:** 0.2.0  
-**Status:** Owner-approved design — combat event schema refinement implemented; semantic health projection next  
+**Version:** 0.3.0  
+**Status:** Owner-approved design — semantic health slice implemented and CI-verified; lifecycle semantics deferred  
 **Baseline commit reviewed:** `104963cad4bbbd1c865b099f39373934d02ae7b5`  
 **Depends on:** `DOMAIN_MODEL.md`, `COMMAND_EVENT_CATALOGUE.md`, `DETERMINISTIC_REDUCERS.md`  
 **Scope:** Define the first semantic runtime projection and the event facts needed to implement combat health transitions. This document does not implement command processing, attack resolution, dice generation, damage calculation, persistence, or AI.
@@ -23,10 +23,10 @@ Phase 1 must turn committed mechanical facts into canonical semantic state witho
 
 ## 2. Current verified baseline
 
-At the baseline commit:
+Current implementation:
 
 - `CampaignProjection` contains validated static campaign records and a `CampaignRuntimeProjection` with named event-fact indexes plus an entity-keyed semantic combat health map.
-- The combat fact index stores `DAMAGE_APPLIED`, `HEALING_APPLIED`, `ENTITY_DEFEATED`, and `ENTITY_STABILIZED` events without interpreting their payloads.
+- The combat fact index retains `DAMAGE_APPLIED`, `HEALING_APPLIED`, `ENTITY_DEFEATED`, and `ENTITY_STABILIZED` events; damage and healing also update the semantic HP map.
 - `DAMAGE_APPLIED` carries `sourceId`, `targetId`, typed `packets[]` (`damageType`, `amountAfterMitigation`), `totalAfterMitigation`, `hpLost`, and `tempHpLost`.
 - `HEALING_APPLIED` carries `sourceId`, `targetId`, `requestedAmount`, and `hpGained`; temporary-HP changes are intentionally excluded.
 - `ENTITY_DEFEATED` currently carries an opaque `defeatedState`; `ENTITY_STABILIZED` carries `entityId`, `sourceId`, and `method`.
@@ -36,7 +36,7 @@ The payload shape and initial HP projection are implemented. Defeat-state semant
 
 ## 3. First semantic vertical slice
 
-Implement the smallest useful combat-state foundation first:
+The first combat-state foundation is implemented:
 
 1. Initialize each participating combatant's hit-point state from a validated checkpoint/seed.
 2. Apply committed damage using the actual loss amounts recorded by the rules engine.
@@ -56,8 +56,6 @@ interface CombatantHealthState {
   readonly maximumHitPoints: number;
   readonly currentHitPoints: number;
   readonly temporaryHitPoints: number;
-  readonly defeated: boolean;
-  readonly stabilized: boolean;
 }
 
 interface CampaignRuntimeProjection {
@@ -68,7 +66,7 @@ interface CampaignRuntimeProjection {
 }
 ```
 
-This owner-approved design defines the intended projection shape; the first implementation will add only HP maximum/current/temporary values until defeat and stabilization lifecycle rules are separately specified. The initial implementation should keep the first slice narrower if needed: HP maximum/current/temporary values are required; defeat/stabilization flags should only be added once their lifecycle semantics are approved.
+The implemented `CombatantHealthState` currently contains only HP maximum/current/temporary values. Defeat and stabilization fields are intentionally omitted until their lifecycle semantics are approved.
 
 ### 4.1 Ownership and initialization
 
@@ -185,3 +183,8 @@ The project owner approved this design on 2026-12-01. The first schema refinemen
 - Defeat and stabilization payloads remain audit-only until their lifecycle semantics are separately approved.
 
 The semantic HP initialization and damage/healing reduction are now implemented. The exact final commit still requires CI verification.
+
+
+## 12. Verified implementation checkpoint
+
+The exact implementation commit `0ebe3972900db5c0ab0e7c44fe4e4da02cc4006b` passed GitHub Actions run [#46692768048](https://github.com/daltonjk2001-hub/signal-wandering-oath/actions/runs/46692768048). Strict TypeScript checking and all contract tests passed. The following documentation-only update records that checkpoint; it does not alter the verified implementation.
