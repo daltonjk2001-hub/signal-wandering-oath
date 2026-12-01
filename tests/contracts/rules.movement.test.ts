@@ -29,7 +29,7 @@ test("movement commits only after all interrupts; incapacitating interrupt cance
 test("movement rejects blocked, disconnected, unaffordable, full and capability-gated paths",()=>{
  assert.throws(()=>planMovement({...base,connections:[]}),/non-connected/);
  assert.throws(()=>planMovement({...base,movementAvailable:0}),/exceeds/);
- assert.throws(()=>planMovement({...base,connections:[{...connections[0],blocked:true}]}),/blocked/);
+ assert.throws(()=>planMovement({...base,connections:[{...connections[0]!,blocked:true}]}),/blocked/);
  assert.throws(()=>planMovement({...base,pathZoneIds:["c"],connections:[{fromZoneId:"a",toZoneId:"c",traversalCost:1}]}),/capacity/);
- assert.throws(()=>planMovement({...base,connections:[{...connections[0],requiredCapabilityTags:["climb"]}]}),/capability/);
+ assert.throws(()=>planMovement({...base,connections:[{...connections[0]!,requiredCapabilityTags:["climb"]}]}),/capability/);
 });
