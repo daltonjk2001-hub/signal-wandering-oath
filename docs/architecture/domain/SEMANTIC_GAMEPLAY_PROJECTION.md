@@ -9,7 +9,7 @@
 
 ## 1. Purpose and governing constraints
 
-The existing reducer is an immutable, deterministic fact recorder. It validates event-envelope sequencing and stores each committed event in a typed fact index. It does not yet update hit points, resources, encounter turns, movement, conditions, scenes, or branches.
+The reducer now maintains a narrow semantic HP projection for initialized combatants while retaining committed events in typed fact indexes. Other gameplay domains—including resources, encounter turns, movement, conditions, scenes, and branches—remain fact-only.
 
 Phase 1 must turn committed mechanical facts into canonical semantic state without changing the project's authority model:
 
@@ -25,14 +25,14 @@ Phase 1 must turn committed mechanical facts into canonical semantic state witho
 
 At the baseline commit:
 
-- `CampaignProjection` contains validated static campaign records and a `CampaignRuntimeProjection` of named event-fact indexes.
+- `CampaignProjection` contains validated static campaign records and a `CampaignRuntimeProjection` with named event-fact indexes plus an entity-keyed semantic combat health map.
 - The combat fact index stores `DAMAGE_APPLIED`, `HEALING_APPLIED`, `ENTITY_DEFEATED`, and `ENTITY_STABILIZED` events without interpreting their payloads.
 - `DAMAGE_APPLIED` carries `sourceId`, `targetId`, typed `packets[]` (`damageType`, `amountAfterMitigation`), `totalAfterMitigation`, `hpLost`, and `tempHpLost`.
 - `HEALING_APPLIED` carries `sourceId`, `targetId`, `requestedAmount`, and `hpGained`; temporary-HP changes are intentionally excluded.
 - `ENTITY_DEFEATED` currently carries an opaque `defeatedState`; `ENTITY_STABILIZED` carries `entityId`, `sourceId`, and `method`.
-- Entity profile `data` remains generic JSON. It does not currently provide a typed, validated hit-point maximum or combat baseline.
+- Entity profile `data` remains generic JSON. Combat health is instead initialized explicitly from optional checkpoint baselines.
 
-The payload shape is now closed for the first health slice, but the reducer still cannot infer an entity's maximum/current hit points from generic profile JSON. Defeat-state semantics remain intentionally opaque and deferred.
+The payload shape and initial HP projection are implemented. Defeat-state semantics remain intentionally opaque and deferred.
 
 ## 3. First semantic vertical slice
 
@@ -95,7 +95,7 @@ This owner-approved design defines the intended projection shape; the first impl
 
 ### 5.1 `DAMAGE_APPLIED`
 
-Current fields are a useful starting point, but the payload needs explicit validation rules:
+The closed payload uses the following validation rules:
 
 | Field | Required semantic contract |
 |---|---|
@@ -107,17 +107,17 @@ Current fields are a useful starting point, but the payload needs explicit valid
 | `tempHpLost` | Actual non-negative integer reduction to temporary HP. |
 
 Reducer checks for the initial slice:
-- `hpLost` cannot exceed prior current HP.
-- `tempHpLost` cannot exceed prior temporary HP.
-- Both values are applied exactly as recorded; the reducer does not recalculate damage mitigation.
-- The event must not silently create a defeated/dead state. Any such lifecycle transition must be represented by a separately validated event or a formally approved combined event contract.
-- The relationship between `totalAfterMitigation`, `hpLost`, and `tempHpLost` must be specified before implementation. Overkill and temporary HP behavior make a casual equality assumption unsafe.
+- `tempHpLost` must equal the lesser of prior temporary HP and `totalAfterMitigation`.
+- `hpLost` must equal the lesser of prior current HP and the remaining damage after temporary HP is consumed.
+- The reducer validates and applies the authoritative post-mitigation amount; it does not recalculate damage-type mitigation.
+- Excess damage beyond available temporary/current HP is not applied to either balance.
+- The event does not silently create a defeated/dead state; lifecycle semantics remain deferred.
 
 ### 5.2 `HEALING_APPLIED`
 
 - `requestedAmount` and `hpGained` must be non-negative integers.
 - `hpGained` is the actual current-HP increase, not the requested amount.
-- The reducer checks that applying `hpGained` does not exceed maximum HP.
+- The reducer requires `hpGained` to equal the lesser of `requestedAmount` and available HP capacity.
 - Temporary HP is not part of this event. A dedicated temporary-HP event contract is deferred until its replacement/grant semantics are separately specified.
 - Temporary HP granting/replacement should be a distinct explicit event or a precisely typed healing sub-contract; do not treat temporary HP as ordinary healing by assumption.
 
@@ -146,12 +146,12 @@ Batch reduction remains ordered and fail-fast. If any event in a batch fails, ca
 
 ## 7. Proposed implementation sequence
 
-1. **Approve the semantic health contract:** confirm the state fields, checkpoint baseline, and damage/healing event meanings.
-2. **Close nested payload schemas:** define typed damage packet and explicit temporary-HP/lifecycle payload contracts; update TypeScript unions and runtime parsers.
-3. **Seed semantic health state:** add validated combat baselines to projection creation and test unknown/duplicate/out-of-range records.
-4. **Implement health reducers:** apply `DAMAGE_APPLIED` and `HEALING_APPLIED` facts to semantic state while retaining audit facts.
-5. **Add adversarial transition tests:** overkill, temporary HP, healing cap, missing targets, invalid amounts, immutable history, deterministic replay, and failed-batch atomicity.
-6. **Verify exact commit in CI:** strict TypeScript check and all contract tests must pass for the final code/documentation commit.
+1. [x] Owner approval of the semantic health contract and first-slice boundaries.
+2. [x] Close typed damage packet and healing payload schemas.
+3. [x] Seed semantic health state from validated checkpoint baselines.
+4. [x] Implement deterministic damage/healing reducers.
+5. [x] Add adversarial transition tests for baseline validation, damage/temp-HP arithmetic, healing caps, missing references, contradictory deltas, immutability, and batch atomicity.
+6. [ ] Verify exact final commit in CI.
 
 Only after this slice is verified should Phase 1 proceed to defeat/stabilization semantics, encounter turn lifecycle, movement/engagement, conditions/concentration, resources, and inventory.
 
@@ -184,4 +184,4 @@ The project owner approved this design on 2026-12-01. The first schema refinemen
 - The ambiguous `HEALING_APPLIED.tempHpChanged` field has been removed. Temporary-HP granting/replacement is not yet modelled.
 - Defeat and stabilization payloads remain audit-only until their lifecycle semantics are separately approved.
 
-These schema changes do not yet update runtime HP state. Semantic health initialization and damage/healing reduction remain the next implementation task.
+The semantic HP initialization and damage/healing reduction are now implemented. The exact final commit still requires CI verification.
