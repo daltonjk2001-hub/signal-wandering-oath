@@ -1,8 +1,8 @@
 # Phase 1 — Zero-HP and Defeat Lifecycle Contract
 
 **Document ID:** RPG-RULES-002  
-**Version:** 0.7.0  
-**Status:** Owner-approved design — core zero-HP/death-save/stabilization slice implemented and CI-verified; nonlethal knockout implemented and CI-verified  
+**Version:** 0.8.0  
+**Status:** Owner-approved design — core zero-HP/death-save/stabilization slice implemented and CI-verified; nonlethal knockout implemented and CI-verified; Unconscious effects contract implemented  
 **Depends on:** `SEMANTIC_GAMEPLAY_PROJECTION.md`, `COMMAND_EVENT_CATALOGUE.md`, `DETERMINISTIC_REDUCERS.md`  
 **Rules references:** `DnD_Master_Reference_Complete.pdf`, Part III, Section 15, PDF page 54; official D&D 2024 Basic Rules, “Playing the Game” (online rules reference)  
 **Scope:** Define the next semantic combat slice: zero-HP outcomes, unconsciousness, death saving throws, stabilization, and death. This document defines the approved contract and records the implemented core slice; explicitly listed deferrals remain unimplemented.
@@ -214,3 +214,26 @@ The reducer does not decide whether the attacker chooses the nonlethal option; t
 ## 14. Nonlethal knockout verification checkpoint
 
 Commit `bfa66081e78a648f36e13e385b4a19fc4e7dcbbd` passed strict TypeScript checking and the complete contract suite in GitHub Actions run [#46696243833](https://github.com/daltonjk2001-hub/signal-wandering-oath/actions/runs/46696243833). This includes the nonlethal damage, attack-reference, first-aid, healing recovery, Short Rest completion, and checkpoint validation tests. The following status update is documentation-only.
+
+
+## 15. Unconscious condition effects contract
+
+The domain package now exports `UNCONSCIOUS_CONDITION_EFFECTS` and `getUnconsciousConditionEffects(lifecycle)`.
+
+The contract captures the 2024 Basic Rules effects, including the effects inherited from Incapacitated:
+
+- No actions, Bonus Actions, or Reactions; Concentration ends; the creature cannot speak; and it has Disadvantage on an Initiative roll made while Incapacitated.
+- The creature is Prone and drops what it is holding. It remains Prone when Unconscious ends.
+- Speed is 0 and cannot increase.
+- Attack rolls against it have Advantage. This is an input to final attack-roll resolution, not a final roll state; other sources of Advantage and Disadvantage still combine under the normal rules.
+- It automatically fails Strength and Dexterity saving throws.
+- Any attack roll that hits it is a Critical Hit if the attacker is within 5 feet.
+- It is unaware of its surroundings.
+
+The lifecycle adapter treats `unconscious`, `stable`, and `knocked-out` as carrying Unconscious. `active` and `dead` do not imply the condition.
+
+This task establishes the typed rules contract and its lifecycle mapping. It does **not** yet enact item drops in inventory state, persist Prone after the condition ends in encounter state, break a concrete concentration record, or feed attack/save/initiative modifiers into a complete resolution pipeline. Those integrations require the still-deferred inventory, condition/concentration, posture, and rules-resolution projections. No such integration is claimed here.
+
+## 16. Unconscious effects contract verification
+
+The new contract has focused tests for all listed effects, immutability, and lifecycle mapping across unconscious, stable, knocked-out, active, and dead states. The exact final commit and CI run will be recorded after verification.
