@@ -23,7 +23,10 @@ function fail(path: string, message: string, code = "INVALID_VALUE"): never {
 function record(value: unknown, path: string, keys: readonly string[], optional: readonly string[] = []): RecordValue {
   if (value === null || typeof value !== "object" || Array.isArray(value)) fail(path, "Expected an object");
   const obj = value as RecordValue;
-  for (const key of keys) if (!(key in obj) && !optional.includes(key)) fail(path + "." + key, "Required property is missing", "MISSING_PROPERTY");
+  const prototype = Object.getPrototypeOf(obj);
+  if (prototype !== Object.prototype && prototype !== null) fail(path, "Expected a plain data object");
+  if (Reflect.ownKeys(obj).some((key) => typeof key !== "string")) fail(path, "Symbol keys are not supported");
+  for (const key of keys) if (!Object.prototype.hasOwnProperty.call(obj, key) && !optional.includes(key)) fail(path + "." + key, "Required property is missing", "MISSING_PROPERTY");
   for (const key of Object.keys(obj)) if (!keys.includes(key) && !optional.includes(key)) fail(path + "." + key, "Unexpected property", "UNKNOWN_PROPERTY");
   return obj;
 }
@@ -67,6 +70,9 @@ function json(value: unknown, path: string, depth = 0, budget = { count: 0 }): a
   if (Array.isArray(value)) { if (value.length > LIMITS.array) fail(path, "Array is too large", "LIMIT_EXCEEDED"); value.forEach((v, i) => json(v, `${path}[${i}]`, depth + 1, budget)); return; }
   if (typeof value === "object") {
     const obj = value as RecordValue;
+    const prototype = Object.getPrototypeOf(obj);
+    if (prototype !== Object.prototype && prototype !== null) fail(path, "JSON objects must be plain data objects");
+    if (Reflect.ownKeys(obj).some((key) => typeof key !== "string")) fail(path, "JSON objects cannot contain symbol keys");
     for (const [key, child] of Object.entries(obj)) { str(key, path + ".<key>", 256); json(child, path + "." + key, depth + 1, budget); }
     return;
   }
