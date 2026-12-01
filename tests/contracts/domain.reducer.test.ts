@@ -178,3 +178,70 @@ test("failed reduction leaves existing nested projection records and fact indexe
   assert.equal(first.runtime.resolutionFacts["event-DICE_ROLLED"], priorFact);
   assert.deepEqual(Object.keys(first.appliedEventIds), ["event-DICE_ROLLED"]);
 });
+
+
+test("every event handler rejects an invalid sequence without changing its projection", () => {
+  for (const type of GAME_EVENT_TYPES) {
+    const current = initial();
+    const committed = event(type, 2);
+    assert.throws(
+      () => reduceEvent(current, committed),
+      (error: unknown) => {
+        assert.ok(error instanceof Error);
+        assert.match(error.message, /sequence is not contiguous/);
+        return true;
+      },
+      type,
+    );
+    assert.equal(current.headSequence, 0, type);
+    assert.deepEqual(Object.keys(current.appliedEventIds), [], type);
+    assert.equal(
+      Object.values(current.runtime).reduce((count, slice) => count + Object.keys(slice).length, 0),
+      0,
+      type,
+    );
+  }
+});
+
+test("every event handler rejects an event from a different campaign and branch", () => {
+  for (const type of GAME_EVENT_TYPES) {
+    const current = initial();
+    const committed = event(type);
+    assert.throws(
+      () => reduceEvent(current, { ...committed, campaignId: asCampaignId("foreign-campaign") } as GameEvent),
+      /another campaign/,
+      type,
+    );
+    assert.throws(
+      () => reduceEvent(current, { ...committed, branchId: asBranchId("foreign-branch") } as GameEvent),
+      /another branch/,
+      type,
+    );
+    assert.equal(current.headSequence, 0, type);
+  }
+});
+
+test("authority and configuration transitions reject stale and non-monotonic metadata", () => {
+  const current = initial();
+  const authority = event("AUTHORITY_EPOCH_CHANGED");
+  const badAuthority = {
+    ...authority,
+    payload: { ...authority.payload, newEpoch: 3 },
+  } as GameEvent;
+  assert.throws(() => reduceEvent(current, badAuthority), /advance exactly one epoch/);
+
+  const config = event("CAMPAIGN_CONFIG_CHANGED");
+  const badConfig = {
+    ...config,
+    payload: { ...config.payload, previousRevision: 0 },
+  } as GameEvent;
+  assert.throws(() => reduceEvent(current, badConfig), /advance exactly one revision/);
+
+  const migration = event("CONTENT_MIGRATION_APPLIED");
+  const badMigration = {
+    ...migration,
+    rulesetVersion: "2026.1",
+  } as GameEvent;
+  assert.throws(() => reduceEvent(current, badMigration), /target version/);
+  assert.equal(current.headSequence, 0);
+});
