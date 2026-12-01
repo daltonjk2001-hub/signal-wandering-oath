@@ -46,7 +46,7 @@ test("scene, rest and concentration clocks expire only on matching boundaries",(
 });
 test("replace and max policies preserve history; additive stacking requires explicit permission",()=>{
  const replaceDef:ConditionDefinition={conditionId:"restrained",stackingGroup:"control",stackPolicy:"replace"};
- const old={...make("old"),conditionId:"restrained",stackingGroup:"control",stackPolicy:"replace" as const};
+ const old={...make("old"),conditionId:"restrained",stackingGroup:"control",stackPolicy:"replace" as const,lifecycle:"active" as const};
  const newer={...old,id:"new",sourceId:"mage"};
  const replaced=applyCondition([old],newer,replaceDef);assert.equal(replaced[0]!.lifecycle,"removed");assert.equal(replaced[1]!.lifecycle,"active");
  const maxDef:ConditionDefinition={conditionId:"weakness",stackingGroup:"weak",stackPolicy:"max"};
