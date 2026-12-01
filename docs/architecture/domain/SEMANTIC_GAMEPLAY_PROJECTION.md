@@ -1,8 +1,8 @@
 # Phase 1 — Semantic Gameplay Projection
 
 **Document ID:** RPG-RULES-001  
-**Version:** 0.3.0  
-**Status:** Owner-approved design — semantic health slice implemented and CI-verified; lifecycle semantics deferred  
+**Version:** 0.4.0  
+**Status:** Owner-approved design — semantic HP and core zero-HP lifecycle implemented; CI verification pending; nonlethal knockout deferred  
 **Baseline commit reviewed:** `104963cad4bbbd1c865b099f39373934d02ae7b5`  
 **Depends on:** `DOMAIN_MODEL.md`, `COMMAND_EVENT_CATALOGUE.md`, `DETERMINISTIC_REDUCERS.md`  
 **Scope:** Define the first semantic runtime projection and the event facts needed to implement combat health transitions. This document does not implement command processing, attack resolution, dice generation, damage calculation, persistence, or AI.
@@ -188,3 +188,10 @@ The semantic HP initialization and damage/healing reduction are now implemented.
 ## 12. Verified implementation checkpoint
 
 The exact implementation commit `0ebe3972900db5c0ab0e7c44fe4e4da02cc4006b` passed GitHub Actions run [#46692768048](https://github.com/daltonjk2001-hub/signal-wandering-oath/actions/runs/46692768048). Strict TypeScript checking and all contract tests passed. The following documentation-only update records that checkpoint; it does not alter the verified implementation.
+
+
+## 10. Phase 1 zero-HP lifecycle extension
+
+The semantic health projection now includes explicit `zeroHpPolicy` and lifecycle state. `DAMAGE_APPLIED` applies the zero-HP outcome atomically with HP/temp-HP loss; `DEATH_SAVE_RESOLVED` applies death-save counters and natural 1/20 behavior from a causally referenced committed d20 roll; `ENTITY_STABILIZED` applies Stable from a causally referenced successful DC 10 Wisdom check. Healing that restores HP returns the entity to Active. The implementation and tests are recorded in `ZERO_HP_LIFECYCLE.md`.
+
+Nonlethal melee knockout/Short Rest, full Unconscious condition effects, Stable recovery timer, turn scheduling, maximum HP reaching 0, and resurrection remain deferred.
