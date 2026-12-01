@@ -1,0 +1,183 @@
+# Phase 1 — Deterministic Event Reducers
+
+**Document ID:** RPG-REDUCERS-001  
+**Version:** 0.1.0  
+**Status:** Defined / Unverified — implementation and owner approval pending  
+**Depends on:** Closed command/event contracts in `COMMAND_EVENT_CATALOGUE.md`  
+**Scope:** Pure application of validated, committed `GameEvent` values to a canonical campaign projection. This phase does not execute commands, resolve game rules, generate dice, persist data, or call AI.
+
+## 1. Purpose
+
+Reducers rebuild canonical campaign state from a trusted initial snapshot and an ordered event stream. They are the only code allowed to apply committed event facts to the in-memory domain projection.
+
+A reducer MUST:
+- be a pure function of prior state and one validated event;
+- return a new state without mutating the input or nested collections;
+- produce identical output for identical input;
+- handle every `GameEvent` discriminant explicitly;
+- reject events for another campaign/branch, duplicate or non-contiguous sequence, stale authority epoch, or incompatible configuration/ruleset context;
+- never consult wall-clock time, randomness, network services, storage, UI, or AI;
+- never infer an outcome not explicitly recorded in the event payload.
+
+Reducers MUST NOT accept `CommandEnvelope`, AI proposals, arbitrary JSON patches, or unvalidated transport objects. The trust boundary is `parseGameEvent`; reducers consume only `GameEvent`.
+
+## 2. State and reducer API
+
+The reducer package will expose the following conceptual API (exact branded types are imported from the domain package):
+
+```ts
+interface CampaignProjection {
+  readonly campaignId: CampaignId;
+  readonly branchId: BranchId;
+  readonly headSequence: number;
+  readonly authorityEpoch: number;
+  readonly configRevision: number;
+  readonly rulesetVersion: string;
+  readonly campaign: Campaign;
+  readonly worlds: Readonly<Record<string, World>>;
+  readonly adventures: Readonly<Record<string, Adventure>>;
+  readonly locations: Readonly<Record<string, Location>>;
+  readonly zones: Readonly<Record<string, Zone>>;
+  readonly scenes: Readonly<Record<string, Scene>>;
+  readonly encounters: Readonly<Record<string, Encounter>>;
+  readonly entities: Readonly<Record<string, GameEntity>>;
+  readonly branches: Readonly<Record<string, Branch>>;
+  readonly runtime: CampaignRuntimeProjection;
+}
+
+function reduceEvent(
+  state: CampaignProjection,
+  event: GameEvent
+): CampaignProjection;
+
+function reduceEvents(
+  initial: CampaignProjection,
+  events: readonly GameEvent[]
+): CampaignProjection;
+```
+
+`CampaignRuntimeProjection` is a separately typed set of runtime indexes for event-managed facts not represented by the static campaign records: encounter turn/scheduler state, entity resource and inventory balances, active conditions and concentration, reaction windows, session membership, player experience preferences, and resolution records. It MUST use named maps/slices, not an untyped catch-all patch object.
+
+The initial projection is created from validated canonical records and an explicit branch checkpoint. Reducers do not create missing base campaign/entity/content definitions from partial event payloads unless the event contract explicitly carries the complete record.
+
+## 3. Event application contract
+
+Before dispatch, validate common metadata in this order:
+1. campaign ID matches the projection;
+2. branch ID matches the projection;
+3. sequence equals `headSequence + 1`;
+4. authority epoch equals the projection epoch, except the explicitly defined authority transition event;
+5. config revision and ruleset version match the expected context, with the configuration-change and migration events handled by their explicit transition rules;
+6. event ID has not already been applied.
+
+Only after all checks pass may the reducer compute the next state. The resulting state advances `headSequence` exactly once. Any error leaves the input state untouched and returns no partial projection.
+
+`reduceEvents` applies events in array order. It is fail-fast and atomic from the caller's perspective: on any failure it throws/returns an error and exposes no partially reduced state. Empty input returns the original state reference. Each reducer preserves immutable prior values and copies only affected records/maps.
+
+A separate replay verifier will compare a full replay with checkpoint-plus-tail replay. Reducers do not silently skip unknown events, repair malformed history, rebase sequences, or sort events.
+
+## 4. Exhaustive event-to-projection ownership
+
+Every event discriminant must have an explicit switch branch and a test. The initial ownership map is:
+
+| Event | Projection slice / deterministic effect |
+|---|---|
+| `DICE_ROLLED` | Resolution ledger: store the authoritative roll result by roll/event ID. |
+| `CHECK_RESOLVED` | Resolution ledger: store the resolved check. |
+| `CONTEST_RESOLVED` | Resolution ledger: store opposed totals and winner. |
+| `ATTACK_RESOLVED` | Resolution ledger: store hit/critical/AC/roll facts. |
+| `DAMAGE_APPLIED` | Entity combat runtime: append resolved damage fact and update only balances explicitly derivable from the event's actual loss fields. |
+| `HEALING_APPLIED` | Entity combat runtime: append resolved healing fact and apply only the explicitly defined HP/temp-HP semantics. |
+| `ENTITY_DEFEATED` | Entity combat runtime: set the recorded defeated state and cause reference. |
+| `ENTITY_STABILIZED` | Entity combat runtime: set stabilization state and source/method. |
+| `RESOURCE_SPENT` | Entity resource balances: set the resource's authoritative remaining amount. |
+| `RESOURCE_RESTORED` | Entity resource balances: set the resource's authoritative remaining amount. |
+| `ENTITY_MOVED` | Encounter runtime: update participant zone after validating the recorded origin. |
+| `ENGAGEMENT_STARTED` | Encounter runtime: add the identified engagement relationship. |
+| `ENGAGEMENT_ENDED` | Encounter runtime: mark the relationship inactive; retain its history. |
+| `ENCOUNTER_STARTED` | Encounter runtime: set active status, participant order, round, and scheduler baseline. |
+| `TURN_STARTED` | Encounter runtime: set current actor/turn/round. |
+| `TURN_ENDED` | Encounter runtime: record ended turn and clear current-turn marker only when IDs match. |
+| `ENCOUNTER_ENDED` | Encounter runtime: set terminal status/outcome and close scheduler state. |
+| `CONDITION_APPLIED` | Entity condition runtime: add the complete condition instance. |
+| `CONDITION_SUPPRESSED` | Entity condition runtime: mark the identified condition suppressed by the stated source. |
+| `CONDITION_REACTIVATED` | Entity condition runtime: reactivate the identified condition. |
+| `CONDITION_EXPIRED` | Entity condition runtime: mark the identified condition expired. |
+| `CONDITION_REMOVED` | Entity condition runtime: mark/remove the identified condition with removal provenance. |
+| `CONCENTRATION_STARTED` | Entity concentration runtime: set the active concentration/effect reference. |
+| `CONCENTRATION_BROKEN` | Entity concentration runtime: close the matching concentration and its linked effect state as specified by content rules. |
+| `ITEM_GRANTED` | Entity inventory: increase the identified item balance by the granted quantity. |
+| `ITEM_CONSUMED` | Entity inventory: decrease the identified item balance by the consumed quantity. |
+| `ITEM_TRANSFERRED` | Entity inventories: atomically debit source and credit destination. |
+| `REST_COMPLETED` | Entity rest/progression runtime: record elapsed rest and the explicit recovered-resource IDs; balances change only through accompanying resource-restoration facts. |
+| `LEVEL_UP_APPLIED` | Entity progression runtime: set the recorded level and selected choices after checking the prior level. |
+| `CAMPAIGN_CONFIG_CHANGED` | Campaign runtime: apply the recorded dial changes and advance config revision exactly as specified. |
+| `PLAYER_EXPERIENCE_UPDATED` | Player preference projection: replace the player's recorded experience preferences. |
+| `SCENE_OPENED` | Scene record: transition the referenced eligible scene to active. |
+| `SCENE_CLOSED` | Scene record: transition the referenced active scene to resolved/closed outcome. |
+| `BRANCH_CREATED` | Branch index: add the new branch metadata rooted at the stated source branch/sequence. |
+| `SESSION_MEMBER_JOINED` | Session membership: add the player with the recorded role. |
+| `SESSION_MEMBER_LEFT` | Session membership: mark the player as left; do not delete campaign/entity history. |
+| `CONTENT_MIGRATION_APPLIED` | Migration runtime: record the migration identity and resulting content version metadata; never synthesize absent records. |
+| `AUTHORITY_EPOCH_CHANGED` | Projection metadata: verify previous epoch/checkpoint, then set the new authority epoch. |
+| `REACTION_WINDOW_OPENED` | Reaction runtime: add the open window, eligible candidates, deadline, and resolution policy. |
+| `REACTION_WINDOW_CLOSED` | Reaction runtime: close the matching window and record resolution/decline/timeout order. |
+
+This map assigns ownership, not missing game algorithms. Any event whose payload is insufficient to update a required projection slice must be strengthened before implementation; reducers must not guess.
+
+## 5. Preconditions and invariants
+
+- Referenced base records must exist in the correct campaign/encounter/scene scope.
+- An entity movement's recorded `fromZoneId` must equal its current projected zone.
+- Engagement endpoints must be distinct existing encounter participants; engagement IDs are unique.
+- Resource and inventory balances cannot become negative. Event payload remaining values must agree with the current balance and recorded delta.
+- Item transfer is one atomic state transition; source debit and destination credit cannot be separated.
+- Turn, encounter, scene, condition, concentration, reaction-window, branch, and authority transitions must match their current lifecycle state.
+- Config revisions and authority epochs advance monotonically and exactly as their event contracts specify.
+- Duplicate IDs, invalid references, impossible lifecycle transitions, and contradictory payload values are reducer errors, not no-ops.
+- Resolution facts are keyed by stable IDs and cannot be overwritten by a conflicting fact.
+- No event reducer recalculates dice, attack outcomes, damage mitigation, healing, or rules eligibility.
+
+## 6. Error model
+
+Use a typed `ReducerError` with stable codes at minimum:
+- `CAMPAIGN_MISMATCH`
+- `BRANCH_MISMATCH`
+- `SEQUENCE_GAP`
+- `DUPLICATE_EVENT`
+- `AUTHORITY_EPOCH_MISMATCH`
+- `CONFIG_REVISION_MISMATCH`
+- `RULESET_VERSION_MISMATCH`
+- `UNKNOWN_REFERENCE`
+- `INVALID_TRANSITION`
+- `INVARIANT_VIOLATION`
+
+Errors are deterministic and contain safe structured context (event ID/type, expected and actual values, relevant record ID). They must not expose secrets or mutable internal objects.
+
+## 7. Test and acceptance plan
+
+- [ ] A validated initial projection fixture and typed runtime slices exist.
+- [ ] Every one of the 40 event variants has an explicit reducer branch.
+- [ ] Every branch has a valid transition test and relevant invalid-transition test.
+- [ ] Tests prove the input state and nested records are not mutated.
+- [ ] Tests prove deterministic equality for repeated reductions.
+- [ ] Tests cover wrong campaign/branch, duplicate IDs, sequence gaps, stale epochs, config/ruleset mismatch, unknown references, and invalid lifecycle transitions.
+- [ ] Batch reduction is fail-fast and exposes no partial result.
+- [ ] Replay from genesis equals replay from checkpoint plus tail.
+- [ ] TypeScript exhaustive checking fails when a new event variant lacks a reducer branch.
+- [ ] GitHub Actions strict typecheck and all reducer tests pass.
+
+## 8. Deferred work and explicit boundaries
+
+This phase does not implement command authorization/processing, dice generation, rules resolution, combat algorithms, AI proposals, persistence transactions, IndexedDB, multiplayer synchronization, branch merge, or presentation projections.
+
+Nested payload semantics currently represented as opaque JSON (action intent, damage packets, condition instances, and configuration maps) must be given dedicated schemas before reducers rely on their internal fields. Where the current event contract does not define enough information for a safe transition, record the gap and strengthen the event contract first; do not infer semantics.
+
+## 9. Implementation sequence
+
+1. Finalize the runtime projection types and immutable initial-state factory.
+2. Implement common event-envelope guards and typed reducer errors.
+3. Implement the exhaustive single-event reducer switch with explicit handlers.
+4. Implement atomic ordered batch reduction.
+5. Add per-event transition, adversarial, immutability, and replay-equivalence tests.
+6. Run CI and record verified commit evidence.
