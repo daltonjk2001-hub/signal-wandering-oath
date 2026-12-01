@@ -1,8 +1,8 @@
 # Phase 1 — Zero-HP and Defeat Lifecycle Contract
 
 **Document ID:** RPG-RULES-002  
-**Version:** 0.2.0  
-**Status:** Owner-approved design — official 2024 Basic Rules cross-check complete; implementation in progress  
+**Version:** 0.3.0  
+**Status:** Owner-approved design — core zero-HP/death-save/stabilization slice implemented; CI verification pending; nonlethal knockout deferred  
 **Depends on:** `SEMANTIC_GAMEPLAY_PROJECTION.md`, `COMMAND_EVENT_CATALOGUE.md`, `DETERMINISTIC_REDUCERS.md`  
 **Rules references:** `DnD_Master_Reference_Complete.pdf`, Part III, Section 15, PDF page 54; official D&D 2024 Basic Rules, “Playing the Game” (online rules reference)  
 **Scope:** Define the next semantic combat slice: zero-HP outcomes, unconsciousness, death saving throws, stabilization, and death. This is a design proposal, not an implementation.
@@ -78,7 +78,7 @@ This is a proposal. The exact policy selection mechanism and whether NPCs use ch
 - Death-save successes and failures are each in the range 0–2 while the creature remains in the unresolved death-save state.
 - A third success transitions to `stable`; a third failure transitions to `dead`. The stored counters should be capped or represented by the terminal state rather than retained as an invalid value of 3.
 - A stable creature remains at 0 HP and has the Unconscious condition; `state: "stable"` represents both facts without duplicating a separate flag.
-- A knocked-out creature has 1 HP and the Unconscious condition until its Short Rest ends or an allowed early-ending event occurs.
+
 - Receiving temporary HP at 0 HP does not change lifecycle state.
 - Healing that restores at least 1 current HP transitions the creature to `active` and resets death-save counters.
 - No ordinary damage/healing event may revive a `dead` combatant.
@@ -166,7 +166,8 @@ These are not silently approximated by the initial implementation.
 - [x] The design separates rules resolution from deterministic event reduction.
 - [x] Owner approves the lifecycle state and event vocabulary.
 - [x] Core selected mechanics cross-checked against the official D&D 2024 Basic Rules. Commercial sourcebook-specific exceptions and errata remain to be checked when those mechanics are added.
-- [ ] Event schemas, runtime validation, reducers, and transition tests are implemented.
+- [x] Event schemas, runtime validation, reducers, and transition tests are implemented for zero-HP outcomes, death saves, damage at 0 HP, healing recovery, and stabilization.
+- [ ] Nonlethal melee knockout and its Short Rest/early-ending lifecycle are implemented.
 - [ ] Exact final commit passes strict TypeScript checking and all contract tests.
 
 ## 9. Source and authority note
@@ -179,3 +180,17 @@ This proposal is based on `DnD_Master_Reference_Complete.pdf`, Part III, Section
 The online D&D 2024 Basic Rules, “Playing the Game,” confirms the core mechanics summarized above: monster-at-zero default with DM exception, massive damage, Unconscious plus death saves, natural 1/20, damage while at 0 HP, stabilization, the nonlethal melee option, and temporary HP behavior. It also clarifies a material distinction from the initial paraphrased summary: the nonlethal melee option leaves the creature at **1 HP**, gives it Unconscious, and starts a Short Rest; it is not a 0-HP Stable outcome. The condition can end early through regained HP or successful first aid. The official online Basic Rules also specify instant death if maximum HP reaches 0.
 
 The implementation will model the core Basic Rules subset only. It will not infer unsupported sourcebook features or monster-specific exceptions.
+
+
+## 11. Implemented core lifecycle slice
+
+The first lifecycle implementation is intentionally narrower than the full design:
+
+- `CombatantHealthBaseline` now requires an explicit `zeroHpPolicy` (`death-saves` or `dies-at-zero`) and an explicit lifecycle state. Checkpoint creation validates the policy/state/HP combination and rejects a `dies-at-zero` combatant at 0 HP unless already dead.
+- `DAMAGE_APPLIED` now carries the authoritative `critical` flag and, when the event first reduces positive HP to 0, the explicit `zeroHpOutcome` and `zeroHpReason`. The reducer checks the declared result against the initialized policy and overkill amount, and applies the resulting unconscious/dead state in the same event transition.
+- Damage to a combatant already at 0 HP ends Stable, counts one death-save failure or two for a Critical Hit, and causes immediate death when the damage amount equals or exceeds maximum HP. Three accumulated failures also cause death.
+- `DEATH_SAVE_RESOLVED` references a committed single-d20 `DICE_ROLLED` event. The reducer checks the causal reference and face, then applies natural 1, natural 20, ordinary success/failure, three-success stabilization, and three-failure death.
+- `ENTITY_STABILIZED` references a committed successful DC 10 Wisdom check against the target and transitions an unconscious 0-HP combatant to Stable.
+- Healing that restores at least 1 HP returns a non-dead combatant to Active and clears the death-save counters by replacing the lifecycle state.
+
+The reducer does not roll dice, calculate attack outcomes, or resolve the Medicine check. It only verifies the committed facts and applies their state transitions. The implementation does not yet include the full Unconscious condition effects, nonlethal melee knockout/Short Rest lifecycle, 1d4-hour Stable recovery, maximum-HP reduction to 0, resurrection, or turn scheduling. Those remain explicit deferrals.
