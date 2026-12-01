@@ -110,7 +110,7 @@ const invalidCampaignId: Campaign["id"] = worldId;
 void invalidCampaignId;
 
 const invalidEntityCandidate = {
-  identity: playerCharacter.identity,
+  identity: { ...playerCharacter.identity, kind: "character" as const },
   profile: {
     id: asCreatureProfileId("creature-profile-01"),
     entityId,
