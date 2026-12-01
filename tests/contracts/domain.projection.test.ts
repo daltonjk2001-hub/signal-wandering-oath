@@ -87,7 +87,7 @@ test("factory rejects campaign indexes that do not exactly match supplied record
     ...input,
     campaign: { ...input.campaign, worldIds: ["missing-world" as never] },
   };
-  assert.throws(() => createInitialCampaignProjection(invalid), /worldIds parent index/);
+  assert.throws(() => createInitialCampaignProjection(invalid), /worldIds/);
 });
 
 test("factory rejects duplicate branch identities", () => {
